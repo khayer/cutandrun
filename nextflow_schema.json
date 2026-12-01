@@ -748,6 +748,12 @@
                     "default": "^(Ad5|HSV17_NR|hRSV_A2|Myco_|chrM|chrEBV)",
                     "description": "Regex of contigs kept out of the background."
                 },
+                "homer_background_max_regions": {
+                    "type": "integer",
+                    "default": 400000,
+                    "description": "Cap on the number of matched background windows passed to HOMER, applied as a fixed stride over the coordinate-sorted pool. 0 disables the cap.",
+                    "help_text": "findMotifsGenome.pl scans every sequence given with -bg. At homer_background_min_cov 1 the pool is several million windows, which does not finish inside the HOMER allocation."
+                },
                 "run_repeat_overlap": {
                     "type": "boolean",
                     "default": false,

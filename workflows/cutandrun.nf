@@ -911,7 +911,8 @@ workflow CUTANDRUN {
                     ch_merged_peaks_bed.collect(),
                     params.homer_background_min_cov,
                     params.homer_background_width,
-                    params.homer_background_exclude
+                    params.homer_background_exclude,
+                    params.homer_background_max_regions
                 )
                 ch_software_versions = ch_software_versions.mix(MAKE_HOMER_BACKGROUND.out.versions)
                 ch_homer_background = MAKE_HOMER_BACKGROUND.out.bed.collect()

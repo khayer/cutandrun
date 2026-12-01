@@ -320,6 +320,17 @@ This suggests:
 
 ---
 
+## HOMER background cap (2026-11-30)
+
+`--homer_background_max_regions` (default 400000, 0 = off) caps the matched
+background by a fixed stride over the coordinate-sorted windows.
+`findMotifsGenome.pl` scans every sequence given with `-bg`; at
+`homer_background_min_cov 1` the pool is about 4.7 million windows, which ran
+past both the 8 h and the retried 16 h allocation. `homer_background.log` now
+reports `strided N -> M (every Kth window)` and a `bg:peak ratio`. The
+too-small check is `min(5 x peaks, 100000)`. HOMER also now runs with
+`-p ${task.cpus}` instead of a fixed `-p 4`.
+
 ## Repeat Check on HOMER Peak Sets
 
 Added 2026-11-30 (Katharina E. Hayer, co-created with Claude). Full description:
