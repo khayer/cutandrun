@@ -165,6 +165,7 @@ include { PEAK_SIGNAL_PROFILER                             } from "../subworkflo
 include { SPLIT_METAGENE_WF                              } from "../subworkflows/local/split_metagene"
 include { DEEPTOOLS_HEATMAPS                             } from "../subworkflows/local/deeptools_heatmaps"
 include { REPEAT_MOTIF_CHECK                             } from "../subworkflows/local/repeat_motif_check"
+include { FRAGSIZE_BY_GENOME                             } from "../subworkflows/local/fragsize_by_genome"
 include { SPECIES_COMPOSITION                            } from "../modules/local/python/species_composition"
 include { VIRAL_WINDOW_DB_WF                              } from "../subworkflows/local/viral_window_db"
 
@@ -403,6 +404,12 @@ workflow CUTANDRUN {
     // All-sample idxstats, snapshotted before DEDUPLICATE_PICARD narrows the
     // channel to controls only. Why, in readme_of_changes.md.
     ch_samtools_idxstats_all = ch_samtools_idxstats
+
+    // Fragment length on host vs virus, from the markdup BAMs of all samples
+    if (params.run_fragsize_by_genome && params.run_mark_dups) {
+        FRAGSIZE_BY_GENOME ( ch_samtools_bam )
+        ch_software_versions = ch_software_versions.mix(FRAGSIZE_BY_GENOME.out.versions)
+    }
 
     /*
      * SUBWORKFLOW: Remove duplicates - default is on IgG controls only

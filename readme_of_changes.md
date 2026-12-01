@@ -320,6 +320,15 @@ This suggests:
 
 ---
 
+## Fragment size on host vs virus (2026-12-01)
+
+New default step (`--run_fragsize_by_genome`, on). For every paired-end sample
+it tabulates fragment length separately on the host and on each viral contig,
+from the duplicate-marked BAMs, and draws one figure: a panel per sample group,
+a line per replicate. Output in `04_reporting/fragment_size_by_genome/`.
+Host and viral contigs are the `species_composition_*` ones. Full description:
+[docs/FRAGSIZE_BY_GENOME.md](docs/FRAGSIZE_BY_GENOME.md).
+
 ## DESeq2 with spike-in size factors (2026-12-01)
 
 In `Spikein` mode each DESeq2 peak contrast is also run with size factors from

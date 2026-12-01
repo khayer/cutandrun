@@ -976,6 +976,22 @@
                     "default": true,
                     "description": "Also run each DESeq2 peak contrast with spike-in size factors, to detect changes that move all peaks together.",
                     "help_text": "Only in Spikein normalisation mode. Size factor = spike-in aligned reads / their geometric mean. Adds files with the suffix _spikein plus _size_factors.tsv and _global_shift.tsv; the median-of-ratios outputs are unchanged."
+                },
+                "run_fragsize_by_genome": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Fragment-length distribution on host and on each viral contig, per sample, with one summary figure.",
+                    "help_text": "Uses the duplicate-marked BAMs of all samples. Host and viral contigs are taken from species_composition_groups, species_composition_host and species_composition_viral."
+                },
+                "fragsize_host_exclude": {
+                    "type": "string",
+                    "default": "^(chrM|chrEBV)$",
+                    "description": "Host contigs left out of the fragment-length distribution (regular expression)."
+                },
+                "fragsize_min_fragments": {
+                    "type": "integer",
+                    "default": 1000,
+                    "description": "A sample's curve for a genome is drawn only if it has at least this many fragments there."
                 }
             }
         },
