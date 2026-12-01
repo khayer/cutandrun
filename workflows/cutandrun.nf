@@ -164,6 +164,7 @@ include { DEDUPLICATE_LINEAR                               } from "../subworkflo
 include { PEAK_SIGNAL_PROFILER                             } from "../subworkflows/local/peak_signal_profiler"
 include { SPLIT_METAGENE_WF                              } from "../subworkflows/local/split_metagene"
 include { DEEPTOOLS_HEATMAPS                             } from "../subworkflows/local/deeptools_heatmaps"
+include { REPEAT_MOTIF_CHECK                             } from "../subworkflows/local/repeat_motif_check"
 include { SPECIES_COMPOSITION                            } from "../modules/local/python/species_composition"
 include { VIRAL_WINDOW_DB_WF                              } from "../subworkflows/local/viral_window_db"
 
@@ -1286,6 +1287,17 @@ workflow CUTANDRUN {
                 )
                 ch_software_versions = ch_software_versions.mix(CREATE_MOTIF_COMPARISON_TABLES.out.versions)
             }
+        }
+
+        // Repeat check on every HOMER peak set (repeat_motif_check.nf)
+        if(params.run_homer_motifs && params.run_repeat_overlap) {
+            REPEAT_MOTIF_CHECK (
+                ch_merged_peaks_bed.map { [ [id: 'merged_peaks'], it ] }.mix(ch_consensus_peaks_unfilt),
+                ch_homer_background,
+                PREPARE_GENOME.out.fasta.map { it[1] }.first(),
+                params.homer_motif_size
+            )
+            ch_software_versions = ch_software_versions.mix(REPEAT_MOTIF_CHECK.out.versions)
         }
     }
 

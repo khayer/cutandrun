@@ -119,6 +119,7 @@ module load Java/17.0.6 && nextflow run main.nf \
 
 ## Table of Contents
 - [Homer Motif Analysis](#homer-motif-analysis)
+- [Repeat Check on HOMER Peak Sets](#repeat-check-on-homer-peak-sets)
 - [Dual Normalization Feature](#dual-normalization-feature)
 - [BigWig Subtraction](#bigwig-subtraction)
 - [Merged Peaks Table](#merged-peaks-table)
@@ -318,6 +319,30 @@ This suggests:
 - E2F1 co-factor binding is also enriched (interesting biological insight)
 
 ---
+
+## Repeat Check on HOMER Peak Sets
+
+Added 2026-11-30 (Katharina E. Hayer, co-created with Claude). Full description:
+[docs/REPEAT_CHECK.md](docs/REPEAT_CHECK.md).
+
+Asks whether the de novo motifs of a peak set come from one repeat family. For
+the merged peaks and each consensus set it reports the fraction of HOMER target
+windows overlapping every repeat class, family and name against the same
+fraction in the HOMER background, then reruns `findMotifsGenome.pl` with the
+flagged repeats removed from targets and background alike.
+
+```bash
+--run_homer_motifs true --run_repeat_overlap true \
+--repeat_annotation /path/to/rmsk.txt.gz \
+--repeat_filter auto        # or none, or a regex such as MIR
+```
+
+Output: `03_peak_calling/09_homer_motifs/repeat_check/<peak set>/`.
+
+Files: `bin/repeat_overlap.py`, `modules/local/python/repeat_overlap.nf`,
+`subworkflows/local/repeat_motif_check.nf`, `tests/repeat_overlap/`.
+The call in `workflows/cutandrun.nf` is kept to a few lines because of the
+65535 code unit limit on the workflow body; about 1,000 are left.
 
 ## Dual Normalization Feature
 

@@ -735,7 +735,7 @@
                 },
                 "homer_background_min_cov": {
                     "type": "integer",
-                    "default": 5,
+                    "default": 1,
                     "description": "Minimum control coverage for a region to count as assayable."
                 },
                 "homer_background_width": {
@@ -747,6 +747,32 @@
                     "type": "string",
                     "default": "^(Ad5|HSV17_NR|hRSV_A2|Myco_|chrM|chrEBV)",
                     "description": "Regex of contigs kept out of the background."
+                },
+                "run_repeat_overlap": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Check the HOMER peak sets against a repeat annotation and rerun HOMER with the flagged repeats removed.",
+                    "help_text": "Requires run_homer_motifs and repeat_annotation. Reports, per repeat class, family and name, the fraction of HOMER target windows overlapping it against the same fraction in the HOMER background. The flagged repeats are removed from targets and background alike before the rerun."
+                },
+                "repeat_annotation": {
+                    "type": "string",
+                    "format": "file-path",
+                    "description": "Repeat annotation: UCSC rmsk.txt.gz, RepeatMasker .out, or BED4 named repName#class/family. Same genome build and contig names as the reference."
+                },
+                "repeat_filter": {
+                    "type": "string",
+                    "default": "auto",
+                    "description": "auto removes repeat families enriched over the background; none reports only; anything else is a regular expression that must match a whole repName, repFamily, repClass or class/family, for example MIR."
+                },
+                "repeat_filter_min_ratio": {
+                    "type": "number",
+                    "default": 1.5,
+                    "description": "repeat_filter auto: minimum target/background ratio for a family to be removed."
+                },
+                "repeat_filter_min_pct": {
+                    "type": "number",
+                    "default": 1.0,
+                    "description": "repeat_filter auto: minimum percent of target windows a family must overlap to be removed."
                 },
                 "homer_motif_size": {
                     "type": "integer",
