@@ -68,6 +68,8 @@ option_list <- list(
   make_option(c("--treatment-group"), type = "character", help = "Treatment group name from samplesheet"),
   make_option(c("--control-group"), type = "character", help = "Control group name from samplesheet"),
   make_option(c("--output-prefix"), type = "character", help = "Prefix for output files"),
+  make_option(c("--exclude-contigs"), type = "character", default = NULL,
+              help = "Optional regular expression; peaks on matching contigs are left out before testing (unplaced scaffolds, chrM)."),
   make_option(c("--spikein-table"), type = "character", default = NULL,
               help = "Optional TSV, no header: sample<TAB>spike-in aligned reads. Adds a second analysis with spike-in size factors.")
 )
@@ -139,19 +141,26 @@ read_peak_union <- function(sample_names, peak_dir) {
   IRanges::reduce(Reduce(c, peak_list))
 }
 
-# Get gene label from GTF features
+# Get gene label from annotation features.
+# v1.1 (2026-12-01, Katharina E. Hayer, co-created with Claude): a GTF (GENCODE,
+# Ensembl, UCSC) stores the symbol in gene_name and the identifier in gene_id; only
+# GFF3 files use gene / Name / locus_tag / ID. Before this change only the GFF3
+# fields were read, so nearest_gene was NA for every peak with a GTF annotation.
+# The first field that has a value wins, per feature.
 get_gene_label <- function(gene_features) {
-  gene_label <- mcols(gene_features)$gene
-  if (is.null(gene_label)) {
-    gene_label <- mcols(gene_features)$Name
+  mc <- mcols(gene_features)
+  fields <- c("gene_name", "gene", "Name", "locus_tag", "gene_id", "ID")
+  gene_label <- rep(NA_character_, length(gene_features))
+  for (f in fields) {
+    if (!(f %in% colnames(mc))) next
+    v <- as.character(mc[[f]])
+    fill <- (is.na(gene_label) | gene_label == "") & !is.na(v) & v != ""
+    gene_label[fill] <- v[fill]
   }
-  gene_label <- as.character(gene_label)
-  fallback_name <- as.character(mcols(gene_features)$Name)
-  fallback_locus <- as.character(mcols(gene_features)$locus_tag)
-  fallback_id <- as.character(mcols(gene_features)$ID)
-  gene_label[is.na(gene_label) | gene_label == ""] <- fallback_name[is.na(gene_label) | gene_label == ""]
-  gene_label[is.na(gene_label) | gene_label == ""] <- fallback_locus[is.na(gene_label) | gene_label == ""]
-  gene_label[is.na(gene_label) | gene_label == ""] <- fallback_id[is.na(gene_label) | gene_label == ""]
+  if (all(is.na(gene_label))) {
+    cat("WARNING: none of", paste(fields, collapse = ", "),
+        "found in the annotation; nearest_gene will be NA\n")
+  }
   gene_label
 }
 
@@ -181,13 +190,7 @@ annotate_peaks_with_genes <- function(res_df, chrom_filt, start_filt, end_filt, 
     unique_gene_ids <- !duplicated(exon_metadata$gene_id)
     gene_features <- exons[unique_gene_ids]
     
-    # Create gene_name vector, using gene_name if available, otherwise gene_id
-    if ("gene_name" %in% colnames(exon_metadata)) {
-      gene_label <- exon_metadata$gene_name[unique_gene_ids]
-    } else {
-      gene_label <- exon_metadata$gene_id[unique_gene_ids]
-    }
-    gene_label[is.na(gene_label) | gene_label == ""] <- exon_metadata$gene_id[unique_gene_ids][is.na(gene_label) | gene_label == ""]
+    gene_label <- get_gene_label(gene_features)
   } else {
     # Original behavior if gene entries exist
     gene_features <- gtf[mcols(gtf)$type == "gene"]
@@ -263,6 +266,25 @@ cat("Peaks in either group (union):", length(final_peaks), "\n")
 
 # Load count table
 counts_df <- read.delim(args$`counts-table`, skip = 1)
+# v1.1 (2026-12-01): leave out peaks on contigs matching --exclude-contigs.
+# Unplaced and alternate scaffolds collect multi-mapping reads and produced the
+# strongest "significant" peaks in a real contrast; they are not interpretable.
+exclude_rx <- args$`exclude-contigs`
+if (!is.null(exclude_rx) && nzchar(exclude_rx)) {
+  drop_rows <- grepl(exclude_rx, as.character(counts_df[, 1]), perl = TRUE)
+  cat("Excluded contigs (", exclude_rx, "): ", sum(drop_rows), " of ", nrow(counts_df),
+      " peaks on ", length(unique(counts_df[drop_rows, 1])), " contigs\n", sep = "")
+  if (all(drop_rows)) stop("--exclude-contigs removed every peak; check the expression")
+  writeLines(
+    c("contig\tpeaks_excluded",
+      if (any(drop_rows)) {
+        tab <- sort(table(as.character(counts_df[drop_rows, 1])), decreasing = TRUE)
+        paste(names(tab), as.integer(tab), sep = "\t")
+      }),
+    paste0(args$`output-prefix`, "_excluded_contigs.tsv")
+  )
+  counts_df <- counts_df[!drop_rows, , drop = FALSE]
+}
 chrom <- counts_df[, 1]
 start <- counts_df[, 2]
 end <- counts_df[, 3]

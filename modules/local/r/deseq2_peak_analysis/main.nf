@@ -35,6 +35,7 @@ process DESEQ2_PEAK_ANALYSIS {
     tuple val(meta), path("*_size_factors.tsv")       , emit: size_factors       , optional: true
     tuple val(meta), path("*_global_shift.tsv")       , emit: global_shift       , optional: true
     tuple val(meta), path("*_spikein_FAILED.txt")     , emit: spikein_failed     , optional: true
+    tuple val(meta), path("*_excluded_contigs.tsv")   , emit: excluded_contigs   , optional: true
     path "versions.yml", emit: versions
 
     when:
@@ -43,6 +44,8 @@ process DESEQ2_PEAK_ANALYSIS {
     script:
     def prefix = "${meta.treatment}_vs_${meta.control}"
     def spikein = spikein_table.name != 'NO_FILE' ? "--spikein-table ${spikein_table}" : ''
+    // 2026-12-01: peaks on these contigs are not tested (unplaced scaffolds, chrM)
+    def exclude = params.deseq2_exclude_contigs ? "--exclude-contigs '${params.deseq2_exclude_contigs}'" : ''
     """
     Rscript ${workflow.projectDir}/bin/deseq2_peak_analysis.R \
         --counts-table ${counts_table} \
@@ -52,6 +55,7 @@ process DESEQ2_PEAK_ANALYSIS {
         --treatment-group ${meta.treatment} \
         --control-group ${meta.control} \
         --output-prefix ${prefix} \\
+        ${exclude} \\
         ${spikein}
 
     cat <<-END_VERSIONS > versions.yml

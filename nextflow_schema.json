@@ -977,6 +977,12 @@
                     "description": "Also run each DESeq2 peak contrast with spike-in size factors, to detect changes that move all peaks together.",
                     "help_text": "Only in Spikein normalisation mode. Size factor = spike-in aligned reads / their geometric mean. Adds files with the suffix _spikein plus _size_factors.tsv and _global_shift.tsv; the median-of-ratios outputs are unchanged."
                 },
+                "deseq2_exclude_contigs": {
+                    "type": "string",
+                    "default": "^(chrM|chrEBV|chrUn|GL[0-9]|KI[0-9]|JH[0-9]|K[NQVZ][0-9])|_(random|alt|fix)$",
+                    "description": "Regular expression; peaks on matching contigs are left out of the DESeq2 peak contrasts.",
+                    "help_text": "Default drops unplaced, random, alt and fix scaffolds, chrM and chrEBV; viral contigs are kept. The peaks left out are listed per contig in <contrast>_excluded_contigs.tsv."
+                },
                 "run_fragsize_by_genome": {
                     "type": "boolean",
                     "default": true,

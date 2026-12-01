@@ -63,6 +63,22 @@ The second analysis reports what happens AT the tested peaks. It says nothing
 about reads outside them; a rise in background shows up in
 `counts_in_peaks_per_1000_spikein` staying level while total yield rises.
 
+## Contigs left out, and gene names (v1.1, 2026-12-01)
+
+Both apply to the median-of-ratios and the spike-in analysis alike.
+
+- `--deseq2_exclude_contigs` (regular expression) drops peaks on unplaced, random,
+  alt and fix scaffolds, chrM and chrEBV before testing. Viral contigs are kept.
+  In the first real contrast the two most significant peaks sat on `KI270467.1`.
+  What was dropped is listed per contig in `<prefix>_excluded_contigs.tsv`.
+  `--deseq2_exclude_contigs null` tests every contig, as before.
+- `nearest_gene` was NA for every peak when the annotation was a GTF, because only
+  the GFF3 fields (`gene`, `Name`, `locus_tag`, `ID`) were read. The label is now
+  the first of `gene_name`, `gene`, `Name`, `locus_tag`, `gene_id`, `ID` with a value.
+
+Leaving contigs out changes `peaks_tested` and, slightly, the median-of-ratios
+size factors, so numbers differ a little from runs made before this change.
+
 ## Tested
 
 The Nextflow wiring ran in four configurations with a stand-in `Rscript`
