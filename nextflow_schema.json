@@ -992,6 +992,12 @@
                     "type": "integer",
                     "default": 1000,
                     "description": "A sample's curve for a genome is drawn only if it has at least this many fragments there."
+                },
+                "run_peak_signal_qc": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Replicate QC on signal at the merged peaks: clustered correlation heatmap, PCA and a per-group table against the IgG.",
+                    "help_text": "Uses the count table over the merged peaks and the peak presence table, so it adds no pass over the BAMs. Peaks on contigs matching homer_background_exclude are left out."
                 }
             }
         },

@@ -166,6 +166,7 @@ include { SPLIT_METAGENE_WF                              } from "../subworkflows
 include { DEEPTOOLS_HEATMAPS                             } from "../subworkflows/local/deeptools_heatmaps"
 include { REPEAT_MOTIF_CHECK                             } from "../subworkflows/local/repeat_motif_check"
 include { FRAGSIZE_BY_GENOME                             } from "../subworkflows/local/fragsize_by_genome"
+include { PEAK_SIGNAL_REPLICATE_QC                       } from "../modules/local/python/peak_signal_replicate_qc"
 include { SPECIES_COMPOSITION                            } from "../modules/local/python/species_composition"
 include { VIRAL_WINDOW_DB_WF                              } from "../subworkflows/local/viral_window_db"
 
@@ -965,6 +966,15 @@ workflow CUTANDRUN {
             ch_merged_peaks_bed.collect()
         )
         ch_software_versions = ch_software_versions.mix(DEEPTOOLS_MULTIBAMSUMMARY_BED.out.versions)
+
+        // Replicate QC on signal at the merged peaks (heatmap, PCA, table)
+        if (params.run_peak_signal_qc) {
+            PEAK_SIGNAL_REPLICATE_QC (
+                DEEPTOOLS_MULTIBAMSUMMARY_BED.out.table.map { it[1] },
+                MERGE_PEAKS_TABLE.out.table,
+                file(params.input)
+            )
+        }
 
         if (params.run_promoter_gc_diffbind) {
             def promoter_gc_contrasts = []

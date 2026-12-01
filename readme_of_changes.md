@@ -320,6 +320,19 @@ This suggests:
 
 ---
 
+## Replicate QC on signal at peaks (2026-12-01)
+
+New default step (`--run_peak_signal_qc`, on): a clustered correlation heatmap
+and a PCA on counts at the merged peaks, plus `replicate_summary.tsv`, which
+compares replicate-vs-replicate agreement with target-vs-IgG agreement on each
+group's own peaks. Output in `04_reporting/peak_signal_replicate_qc/`. Reads
+existing tables only. Full description:
+[docs/PEAK_SIGNAL_REPLICATE_QC.md](docs/PEAK_SIGNAL_REPLICATE_QC.md).
+
+The body of `workflow CUTANDRUN` now has about 350 code units of headroom
+under the 65535 limit. The next addition should go into a subworkflow or
+replace something inline.
+
 ## Fragment size on host vs virus (2026-12-01)
 
 New default step (`--run_fragsize_by_genome`, on). For every paired-end sample
