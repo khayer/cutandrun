@@ -1,6 +1,13 @@
 /*
  * Subworkflow: DESeq2 Peak Differential Analysis
  * Performs DESeq2 differential abundance testing on peak data
+ *
+ * 2026-12-01 (Katharina E. Hayer, co-created with Claude): every contrast is
+ * also run with spike-in size factors when the run is in Spikein mode
+ * (params.deseq2_spikein_size_factors, default true). The default
+ * median-of-ratios normalisation cannot see a change that moves all peaks
+ * together; the spike-in version can. Its files carry the suffix _spikein and
+ * the original outputs are unchanged. See docs/DESEQ2_SPIKEIN.md.
  */
 
 include { DESEQ2_PEAK_ANALYSIS } from "../../modules/local/r/deseq2_peak_analysis/main"
@@ -9,6 +16,7 @@ workflow DESEQ2_PEAK_DIFF_ANALYSIS {
     take:
     counts_table_channel
     gtf_file
+    spikein_metadata   // [ meta, bowtie2 spike-in csv ] per sample; may be empty
 
     main:
     ch_versions = Channel.empty()
@@ -66,10 +74,25 @@ workflow DESEQ2_PEAK_DIFF_ANALYSIS {
             }
             .set { ch_deseq2_inputs }
 
+        // sample<TAB>spike-in aligned reads, one line per sample. A VALUE
+        // channel, so every contrast gets it; falls back to NO_FILE when there
+        // is no spike-in alignment or the option is off, and the module then
+        // runs exactly as before.
+        ch_spikein_table = Channel.value(file("${projectDir}/assets/NO_FILE"))
+        if (params.deseq2_spikein_size_factors && params.normalisation_mode == "Spikein") {
+            ch_spikein_table = spikein_metadata
+                .splitCsv(header: true, sep: ",")
+                .map { row -> "${row[0].id}\t${row[1].bt2_total_aligned}\n" }
+                .collectFile(name: "spikein_reads.tsv", sort: true)
+                .ifEmpty(file("${projectDir}/assets/NO_FILE"))
+                .first()
+        }
+
         DESEQ2_PEAK_ANALYSIS (
             ch_deseq2_inputs,
             gtf_file,
-            file(params.input)
+            file(params.input),
+            ch_spikein_table
         )
         ch_versions = ch_versions.mix(DESEQ2_PEAK_ANALYSIS.out.versions)
     }

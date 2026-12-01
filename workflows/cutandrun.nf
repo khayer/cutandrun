@@ -1190,7 +1190,8 @@ workflow CUTANDRUN {
         if (params.run_deseq2_peak_analysis) {
             DESEQ2_PEAK_DIFF_ANALYSIS (
                 DEEPTOOLS_MULTIBAMSUMMARY_BED.out.table,
-                ch_gtf_for_peak_annotation
+                ch_gtf_for_peak_annotation,
+                ch_metadata_bt2_spikein
             )
             ch_software_versions = ch_software_versions.mix(DESEQ2_PEAK_DIFF_ANALYSIS.out.versions)
         }

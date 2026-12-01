@@ -13,7 +13,6 @@ tmplib <- file.path(tempdir(), "r_packages")
 if (!dir.exists(tmplib)) {
     dir.create(tmplib, recursive = TRUE, showWarnings = FALSE)
 }
-
 # Set environment variables to force installation to temp library
 Sys.setenv(R_LIBS_USER = tmplib)
 Sys.setenv(R_LIBS = tmplib)
@@ -68,7 +67,9 @@ option_list <- list(
   make_option(c("--samplesheet"), type = "character", help = "Path to samplesheet CSV file"),
   make_option(c("--treatment-group"), type = "character", help = "Treatment group name from samplesheet"),
   make_option(c("--control-group"), type = "character", help = "Control group name from samplesheet"),
-  make_option(c("--output-prefix"), type = "character", help = "Prefix for output files")
+  make_option(c("--output-prefix"), type = "character", help = "Prefix for output files"),
+  make_option(c("--spikein-table"), type = "character", default = NULL,
+              help = "Optional TSV, no header: sample<TAB>spike-in aligned reads. Adds a second analysis with spike-in size factors.")
 )
 
 parser <- OptionParser(option_list = option_list)
@@ -418,3 +419,173 @@ cat("Significant peaks (padj < 0.05):", nrow(res_sig), "\n")
 cat("Upregulated in", args$`treatment-group`, "(log2FC > 0):", sum(res_df$log2FoldChange > 0 & res_df$padj < 0.05, na.rm = TRUE), "\n")
 cat("Downregulated in", args$`treatment-group`, "(log2FC < 0):", sum(res_df$log2FoldChange < 0 & res_df$padj < 0.05, na.rm = TRUE), "\n")
 cat("Results saved with prefix:", prefix, "\n\n")
+
+# =============================================================================
+# Second analysis: spike-in size factors
+# Authors: Katharina E. Hayer, co-created with Claude
+# Version: 1.0.0  |  Date: 2026-12-01
+#
+# Why it exists. DESeq() above estimates size factors by median-of-ratios,
+# which assumes most peaks do not change and rescales every sample so the
+# typical peak has a fold change of zero. A treatment that moves ALL peaks the
+# same way is therefore normalised away, and "nothing significant" cannot tell
+# "no change" from "everything changed together".
+#
+# Spike-in size factors come from reads on the spike-in genome instead:
+#     size factor = spike-in reads / geometric mean of spike-in reads
+# so a sample with fewer spike-in reads for its depth is scaled UP. That is
+# the same direction as the pipeline's bigWig spike-in factor (C / spike-in
+# reads). It does not use target-genome totals, so viral load does not enter.
+#
+# What it assumes: the same amount of spike-in DNA reached every reaction and
+# the same number of cells went in. If either is false the global shift below
+# is an artefact of that, and the median-of-ratios result is the safer one.
+#
+# This block only ADDS files. The results written above are not touched. If
+# it fails, it says so loudly and leaves <prefix>_spikein_FAILED.txt, so the
+# first analysis is never lost to a problem in the second.
+# =============================================================================
+run_spikein_analysis <- function() {
+  spike_tab <- read.delim(args$`spikein-table`, header = FALSE, stringsAsFactors = FALSE)
+  if (ncol(spike_tab) < 2) {
+    stop("spike-in table needs two tab-separated columns: sample, spike-in reads")
+  }
+  colnames(spike_tab)[1:2] <- c("sample", "spikein_reads")
+  spike_tab$spikein_reads <- suppressWarnings(as.numeric(spike_tab$spikein_reads))
+
+  # Take the sample of each count column from the count-table header itself.
+  # colnames(counts_subset) are assigned in samplesheet order, which need not
+  # be the header order within a group; a spike-in count attached to the wrong
+  # replicate would be a silent error.
+  true_names <- header_cols[all_indices]
+  spike <- spike_tab$spikein_reads[match(true_names, spike_tab$sample)]
+  if (any(is.na(spike)) || any(spike <= 0)) {
+    stop(paste0(
+      "no usable spike-in read count for: ",
+      paste(true_names[is.na(spike) | spike <= 0], collapse = ", ")
+    ))
+  }
+
+  sf_spike <- spike / exp(mean(log(spike)))
+  sf_median <- as.numeric(sizeFactors(dds))
+  conditions <- as.character(sample_metadata$condition)
+
+  dds_spike <- DESeqDataSetFromMatrix(
+    countData = round(counts_subset),
+    colData = sample_metadata,
+    design = ~ condition
+  )
+  dds_spike$condition <- relevel(dds_spike$condition, ref = args$`control-group`)
+  sizeFactors(dds_spike) <- sf_spike
+  cat("\nRunning DESeq2 with spike-in size factors...\n")
+  dds_spike <- DESeq(dds_spike)
+  res_spike <- results(
+    dds_spike,
+    contrast = c("condition", args$`treatment-group`, args$`control-group`)
+  )
+
+  res_spike_df <- as.data.frame(res_spike)
+  res_spike_df$peak_id <- rownames(res_spike_df)
+  res_spike_df <- annotate_peaks_with_genes(
+    res_spike_df, chrom_filt, start_filt, end_filt, peak_ids, args$`gtf-file`
+  )
+  write.csv(res_spike_df, file = paste0(prefix, "_results_spikein.csv"), row.names = FALSE)
+  res_spike_sig <- res_spike_df[!is.na(res_spike_df$padj) & res_spike_df$padj < 0.05, ]
+  write.csv(res_spike_sig, file = paste0(prefix, "_significant_spikein.csv"), row.names = FALSE)
+
+  # ---- per-sample table ------------------------------------------------------
+  counts_in_peaks <- as.numeric(colSums(round(counts_subset)))
+  sf_table <- data.frame(
+    sample = true_names,
+    condition = conditions,
+    spikein_reads = spike,
+    size_factor_spikein = signif(sf_spike, 5),
+    size_factor_median_ratio = signif(sf_median, 5),
+    counts_in_peaks = counts_in_peaks,
+    counts_in_peaks_per_1000_spikein = signif(1000 * counts_in_peaks / spike, 5),
+    stringsAsFactors = FALSE
+  )
+  write.table(sf_table, file = paste0(prefix, "_size_factors.tsv"),
+              sep = "\t", quote = FALSE, row.names = FALSE)
+
+  # ---- global shift ------------------------------------------------------------
+  # The two analyses differ by one constant per contrast: the log2 ratio of
+  # (treatment / control) size factors under each scheme. offset_expected is
+  # that constant computed from the size factors alone; the difference between
+  # the two median log2 fold changes should match it closely. If it does not,
+  # something other than normalisation differs between the runs.
+  geo <- function(x) exp(mean(log(x)))
+  is_trt <- conditions == args$`treatment-group`
+  offset_expected <- log2(geo(sf_median[is_trt]) / geo(sf_median[!is_trt])) -
+    log2(geo(sf_spike[is_trt]) / geo(sf_spike[!is_trt]))
+
+  describe <- function(df, label) {
+    lfc <- df$log2FoldChange[!is.na(df$log2FoldChange)]
+    data.frame(
+      normalisation = label,
+      peaks_tested = length(lfc),
+      median_log2FC = signif(stats::median(lfc), 4),
+      pct_peaks_log2FC_below_0 = round(100 * mean(lfc < 0), 1),
+      significant_up = sum(df$log2FoldChange > 0 & df$padj < 0.05, na.rm = TRUE),
+      significant_down = sum(df$log2FoldChange < 0 & df$padj < 0.05, na.rm = TRUE),
+      stringsAsFactors = FALSE
+    )
+  }
+  shift <- rbind(describe(res_df, "median_ratio"), describe(res_spike_df, "spikein"))
+  shift$treatment <- args$`treatment-group`
+  shift$control <- args$`control-group`
+  shift$log2_offset_expected_from_size_factors <- signif(offset_expected, 4)
+  shift$log2_offset_observed <- signif(
+    shift$median_log2FC[shift$normalisation == "spikein"] -
+      shift$median_log2FC[shift$normalisation == "median_ratio"], 4
+  )
+  write.table(shift, file = paste0(prefix, "_global_shift.tsv"),
+              sep = "\t", quote = FALSE, row.names = FALSE)
+
+  # ---- MA plot, with the median fold change marked -----------------------------
+  med_spike <- shift$median_log2FC[shift$normalisation == "spikein"]
+  draw_ma <- function() {
+    plotMA(res_spike, ylim = c(-4, 4),
+           main = paste0(args$`treatment-group`, " vs ", args$`control-group`,
+                         " - spike-in size factors"))
+    abline(h = med_spike, col = "blue", lty = 2, lwd = 2)
+    legend("topright", bty = "n", lty = 2, lwd = 2, col = "blue",
+           legend = paste0("median log2FC = ", med_spike))
+  }
+  pdf(paste0(prefix, "_ma_plot_spikein.pdf"), width = 8, height = 6)
+  draw_ma()
+  dev.off()
+  png(paste0(prefix, "_ma_plot_spikein.png"), width = 800, height = 600, res = 100)
+  draw_ma()
+  dev.off()
+
+  cat("\n=== Spike-in size factors ===\n")
+  print(sf_table, row.names = FALSE)
+  cat("\n=== Global shift ===\n")
+  print(shift, row.names = FALSE)
+  cat("\nRead median_log2FC under 'spikein'. Near 0: no global change. Clearly below or\n")
+  cat("above 0 with most peaks on one side: a global change, IF the spike-in assumptions hold.\n")
+  invisible(TRUE)
+}
+
+if (!is.null(args$`spikein-table`) && nzchar(args$`spikein-table`)) {
+  if (!file.exists(args$`spikein-table`)) {
+    stop(paste("spike-in table not found:", args$`spikein-table`))
+  }
+  tryCatch(
+    run_spikein_analysis(),
+    error = function(e) {
+      msg <- conditionMessage(e)
+      while (grDevices::dev.cur() > 1) grDevices::dev.off()
+      cat("\n**********************************************************************\n")
+      cat("SPIKE-IN ANALYSIS FAILED:", msg, "\n")
+      cat("The median-of-ratios results above are complete and unaffected.\n")
+      cat("**********************************************************************\n")
+      writeLines(
+        c("The spike-in size-factor analysis failed. The other results in this folder are unaffected.",
+          paste("Error:", msg)),
+        paste0(prefix, "_spikein_FAILED.txt")
+      )
+    }
+  )
+}

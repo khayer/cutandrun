@@ -970,6 +970,12 @@
                     "fa_icon": "fas fa-file-alt",
                     "description": "Path to contrasts file for DESeq2 analysis",
                     "help_text": "Tab-separated file with two columns (treatment_group control_group). Each row specifies a contrast to analyze. Groups must match sample group names in the samplesheet."
+                },
+                "deseq2_spikein_size_factors": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Also run each DESeq2 peak contrast with spike-in size factors, to detect changes that move all peaks together.",
+                    "help_text": "Only in Spikein normalisation mode. Size factor = spike-in aligned reads / their geometric mean. Adds files with the suffix _spikein plus _size_factors.tsv and _global_shift.tsv; the median-of-ratios outputs are unchanged."
                 }
             }
         },

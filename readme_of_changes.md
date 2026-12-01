@@ -320,6 +320,15 @@ This suggests:
 
 ---
 
+## DESeq2 with spike-in size factors (2026-12-01)
+
+In `Spikein` mode each DESeq2 peak contrast is also run with size factors from
+the spike-in alignment, because the default median-of-ratios normalisation
+cannot see a change that moves all peaks together. Adds `_global_shift.tsv`,
+`_size_factors.tsv` and `_spikein` result files next to the unchanged
+originals. `--deseq2_spikein_size_factors false` switches it off. Full
+description: [docs/DESEQ2_SPIKEIN.md](docs/DESEQ2_SPIKEIN.md).
+
 ## HOMER background cap (2026-11-30)
 
 `--homer_background_max_regions` (default 400000, 0 = off) caps the matched
