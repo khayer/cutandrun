@@ -1,13 +1,15 @@
 /*
  * Subworkflow: REPEAT_MOTIF_CHECK
  * Authors: Katharina E. Hayer, co-created with Claude
- * Version: 1.0.0  |  Date: 2026-11-30
+ * Version: 1.1.0  |  Date: 2026-12-01
  *
  * For every peak set HOMER is run on (merged peaks, and each consensus set):
  *
  *   1. REPEAT_OVERLAP - fraction of HOMER target windows overlapping each
  *      repeat class / family / name, against the same fraction in the HOMER
  *      background.
+ *   1b. PLOT_REPEAT_ENRICHMENT - one heatmap of those ratios over all peak
+ *      sets (v1.1.0).
  *   2. HOMER_FINDMOTIFSGENOME_NOREPEAT - findMotifsGenome.pl again, with the
  *      flagged repeats removed from BOTH targets and background.
  *
@@ -26,6 +28,7 @@
  */
 
 include { REPEAT_OVERLAP                                            } from "../../modules/local/python/repeat_overlap"
+include { PLOT_REPEAT_ENRICHMENT                                    } from "../../modules/local/python/plot_repeat_enrichment"
 include { HOMER_FINDMOTIFSGENOME as HOMER_FINDMOTIFSGENOME_NOREPEAT } from "../../modules/local/homer/findmotifsgenome/main"
 
 workflow REPEAT_MOTIF_CHECK {
@@ -52,6 +55,15 @@ workflow REPEAT_MOTIF_CHECK {
         )
         ch_versions = ch_versions.mix(REPEAT_OVERLAP.out.versions)
 
+        // One figure over all peak sets. The logs travel with the tables so
+        // the column headers can show the exact number of target windows.
+        PLOT_REPEAT_ENRICHMENT (
+            REPEAT_OVERLAP.out.enrichment.map { it[1] }
+                .mix(REPEAT_OVERLAP.out.log.map { it[1] })
+                .collect()
+        )
+        ch_versions = ch_versions.mix(PLOT_REPEAT_ENRICHMENT.out.versions)
+
         REPEAT_OVERLAP.out.norepeat
             .multiMap { meta, bed, bg ->
                 peaks: [ meta, bed ]
@@ -70,6 +82,7 @@ workflow REPEAT_MOTIF_CHECK {
     emit:
         enrichment = REPEAT_OVERLAP.out.enrichment              // [ meta, tsv ]
         overlap_log = REPEAT_OVERLAP.out.log                    // [ meta, log ]
+        heatmap    = PLOT_REPEAT_ENRICHMENT.out.pdf             // pdf, absent in genomic background mode
         motifs     = HOMER_FINDMOTIFSGENOME_NOREPEAT.out.motifs // [ meta, dir ]
         versions   = ch_versions
 }

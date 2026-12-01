@@ -91,6 +91,26 @@ remain.
 | `<set>.norepeat.bed` | the peak set without the flagged repeats (only when a rerun happened) |
 | `<set>_norepeat_motifs/` | the HOMER rerun |
 
+Across all peak sets, directly in `repeat_check/`:
+
+| file | content |
+|---|---|
+| `repeat_enrichment.heatmap.pdf` / `.png` | repeat classes and families (rows) by peak set (columns); each cell is the target/background ratio |
+| `repeat_enrichment.all_sets.tsv` | every row of every per-set table, with a `peak_set` column |
+
+The heatmap colours the log2 ratio on a purple (less than background) to green
+(more) scale, clipped at 2-fold, and prints the ratio in each cell. It shows
+repeats reaching 0.5 percent of windows in the background or in any peak set.
+p and q values are not drawn. To redraw with other settings, for example LINE
+and SINE only:
+
+```bash
+bin/plot_repeat_enrichment.py repeat_check/*/*.repeat_enrichment.tsv \
+    --match '^(LINE|SINE)' --out-prefix line_sine
+```
+
+No heatmap is written in `genomic` background mode, where there is no ratio.
+
 In `repeat_enrichment.tsv` the `removed` column reads `yes` when everything
 under that label was removed, `partly` when only some of it was (class `SINE`
 when the family `SINE/MIR` was flagged), and `no` otherwise.
