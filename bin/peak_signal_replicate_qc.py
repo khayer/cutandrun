@@ -2,8 +2,15 @@
 # =============================================================================
 # peak_signal_replicate_qc.py
 # Authors: Katharina E. Hayer, co-created with Claude
-# Version: 1.0.0
-# Date:    2026-12-01
+# Version: 1.0.1
+# Date:    2026-12-02
+#
+# 1.0.1 (2026-12-02): heatmap colouring. (a) A diagonal cell whose correlation came
+#   out a rounding error above 1 was clamped to the INTEGER 1, which matplotlib
+#   reads as colour index 1 of 256, so it was drawn in the lightest colour. The
+#   clamp is now a float. (b) The scale ran up to 1.0 only because of the diagonal,
+#   which squeezed every real comparison into the pale end. It now spans the
+#   off-diagonal values; the diagonal is drawn neutral grey without a number.
 #
 # Replicate quality measured on SIGNAL AT PEAKS, not on genome-wide bins and
 # not on overlap of peak lists.
@@ -51,11 +58,12 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.colors import LinearSegmentedColormap
 
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 MIN_FONT = 12
 INK = "#1A1A1A"
 MUTED = "#555555"
 GRID = "#DDDDDD"
+DIAG = "#E6E6E6"                    # heatmap diagonal (a sample against itself)
 TARGET_COLOUR = "#7A3E9D"       # validated pair on white (CVD dE 18.2)
 CONTROL_COLOUR = "#2E8B57"
 SEQ_LIGHT, SEQ_DARK = "#F3EEF7", "#5B2A7A"     # one hue, light to dark
@@ -292,14 +300,22 @@ def main():
     cmap = LinearSegmentedColormap.from_list("seq", [SEQ_LIGHT, SEQ_DARK])
     sub = corr[np.ix_(order, order)]
     off = sub[~np.eye(n, dtype=bool)]
-    vmin = float(np.nanmin(off)) if off.size else 0.0
-    vmin = math.floor(vmin * 10) / 10.0
-    vmax = 1.0
+    # scale on the off-diagonal values only: the diagonal is 1 by definition
+    lo = float(np.nanmin(off)) if off.size and np.isfinite(off).any() else 0.0
+    hi = float(np.nanmax(off)) if off.size and np.isfinite(off).any() else 1.0
+    vmin = math.floor(lo * 10 + 1e-9) / 10.0
+    vmax = min(1.0, math.ceil(hi * 10 - 1e-9) / 10.0)
+    if vmax - vmin < 0.2:
+        vmin = max(-1.0, vmax - 0.2)
     for i in range(n):
         for j in range(n):
             v = sub[i, j]
+            if i == j:
+                ax.add_patch(plt.Rectangle((j, i), 1, 1, facecolor=DIAG, edgecolor="white", linewidth=2))
+                continue
             frac = 0.0 if v != v else (v - vmin) / max(vmax - vmin, 1e-9)
-            ax.add_patch(plt.Rectangle((j, i), 1, 1, facecolor=cmap(min(max(frac, 0), 1)),
+            frac = float(min(max(frac, 0.0), 1.0))     # float: cmap(1) would be index 1
+            ax.add_patch(plt.Rectangle((j, i), 1, 1, facecolor=cmap(frac),
                                        edgecolor="white", linewidth=2))
             if show_numbers and v == v:
                 ax.text(j + 0.5, i + 0.5, "%.2f" % v, ha="center", va="center", fontsize=MIN_FONT,
@@ -323,8 +339,8 @@ def main():
     fig.text(0.02, 1 - 0.25 / fig_h, a.title, ha="left", va="top", fontsize=MIN_FONT + 4,
              fontweight="bold", color=INK)
     fig.text(0.02, 1 - 0.62 / fig_h,
-             "Spearman correlation of read counts at the %s merged peaks; order and tree from "
-             "average-linkage clustering" % format(len(keys), ","),
+             "Spearman correlation of read counts at the %s merged peaks; grey = sample against itself\n"
+             "Order and tree from average-linkage clustering; colour scale spans the comparisons shown" % format(len(keys), ","),
              ha="left", va="top", fontsize=MIN_FONT, color=MUTED)
     if a.credit:
         fig.text(0.02, 0.15 / fig_h, a.credit, ha="left", va="bottom", fontsize=MIN_FONT, color=MUTED)

@@ -1,7 +1,7 @@
 /*
  * Module: PEAK_SIGNAL_REPLICATE_QC
  * Authors: Katharina E. Hayer, co-created with Claude
- * Version: 1.0.0  |  Date: 2026-12-01
+ * Version: 1.0.1  |  Date: 2026-12-02
  *
  * Replicate quality on SIGNAL AT PEAKS: a clustered correlation heatmap, a
  * PCA, and one table per target group that compares replicate-vs-replicate
