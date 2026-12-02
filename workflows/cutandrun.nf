@@ -166,6 +166,7 @@ include { SPLIT_METAGENE_WF                              } from "../subworkflows
 include { DEEPTOOLS_HEATMAPS                             } from "../subworkflows/local/deeptools_heatmaps"
 include { REPEAT_MOTIF_CHECK                             } from "../subworkflows/local/repeat_motif_check"
 include { FRAGSIZE_BY_GENOME                             } from "../subworkflows/local/fragsize_by_genome"
+include { SPIKEIN_QC                                     } from "../subworkflows/local/spikein_qc"
 include { PEAK_SIGNAL_REPLICATE_QC                       } from "../modules/local/python/peak_signal_replicate_qc"
 include { SPECIES_COMPOSITION                            } from "../modules/local/python/species_composition"
 include { VIRAL_WINDOW_DB_WF                              } from "../subworkflows/local/viral_window_db"
@@ -342,6 +343,12 @@ workflow CUTANDRUN {
             true
         )
         ch_metadata_bt2_spikein = EXTRACT_BT2_SPIKEIN_META.out.metadata
+    }
+
+    // Spike-in QC: ratio per sample, spread within groups, MAPQ and cross-mapping (reports only)
+    if (params.run_spikein_qc && params.aligner == "bowtie2" && params.run_alignment) {
+        SPIKEIN_QC ( ch_orig_spikein_bam, ch_orig_bam, ch_trimmed_reads )
+        ch_software_versions = ch_software_versions.mix(SPIKEIN_QC.out.versions)
     }
 
     /*

@@ -999,6 +999,28 @@
                     "default": 1000,
                     "description": "A sample's curve for a genome is drawn only if it has at least this many fragments there."
                 },
+                "run_spikein_qc": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Spike-in quality control: spike-in to target ratio per sample, its spread within each group, and how many spike-in pairs pass a MAPQ filter and do not also align to the target.",
+                    "help_text": "Reports and warns only; no scale factor is changed. Output in 04_reporting/spikein_qc. See docs/SPIKEIN_QC.md."
+                },
+                "spikein_qc_min_mapq": {
+                    "type": "integer",
+                    "default": 10,
+                    "description": "MAPQ a spike-in read pair needs to be counted as clean in the spike-in QC."
+                },
+                "spikein_qc_max_fold": {
+                    "type": "number",
+                    "default": 2.0,
+                    "description": "Warn when the spike-in to target ratio differs by more than this factor between replicates of one group."
+                },
+                "spikein_nucleosome_seqs": {
+                    "type": "string",
+                    "format": "file-path",
+                    "description": "Optional two-column file (name, sequence; tab separated, no header) of sequences found in barcoded spike-in nucleosomes. Read 1 of every sample is searched in both orientations and the counts are added to the spike-in QC.",
+                    "help_text": "No sequences ship with the pipeline. Use the vendor's barcode list, or a stretch shared by all spike-in nucleosomes."
+                },
                 "run_peak_signal_qc": {
                     "type": "boolean",
                     "default": true,
