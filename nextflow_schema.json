@@ -1026,6 +1026,27 @@
                     "default": true,
                     "description": "Replicate QC on signal at the merged peaks: clustered correlation heatmap, PCA and a per-group table against the IgG.",
                     "help_text": "Uses the count table over the merged peaks and the peak presence table, so it adds no pass over the BAMs. Peaks on contigs matching homer_background_exclude are left out."
+                },
+                "run_bench_validation": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Lists and genome tracks for follow-up at the bench: peaks that went up or down in each DESeq2 contrast with position and nearest gene, a per-gene table, and the reproducible peaks of every target group.",
+                    "help_text": "Output in 04_reporting/for_bench_validation. Selects from existing results; runs no new test. See docs/BENCH_VALIDATION.md."
+                },
+                "bench_validation_padj": {
+                    "type": "number",
+                    "default": 0.05,
+                    "description": "Adjusted p-value below which a peak enters the increased and decreased lists."
+                },
+                "bench_validation_top_tracks": {
+                    "type": "integer",
+                    "default": 12,
+                    "description": "Number of loci drawn as genome tracks for each list."
+                },
+                "bench_validation_flank": {
+                    "type": "integer",
+                    "default": 5000,
+                    "description": "Base pairs shown on each side of the peak midpoint in the genome tracks."
                 }
             }
         },

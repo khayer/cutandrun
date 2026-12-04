@@ -103,5 +103,9 @@ workflow DESEQ2_PEAK_DIFF_ANALYSIS {
     bedgraph = DESEQ2_PEAK_ANALYSIS.out.bedgraph
     volcano_plot = DESEQ2_PEAK_ANALYSIS.out.volcano_plot
     ma_plot = DESEQ2_PEAK_ANALYSIS.out.ma_plot
+    // files BENCH_VALIDATION reads (2026-12-04): both result tables and the size factors
+    bench_files = DESEQ2_PEAK_ANALYSIS.out.results
+        .mix(DESEQ2_PEAK_ANALYSIS.out.spikein_results, DESEQ2_PEAK_ANALYSIS.out.size_factors)
+        .map { it[1] }
     versions = ch_versions
 }

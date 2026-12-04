@@ -3,7 +3,7 @@
     nf-core/cutandrun - Custom modifications for Weitzman Lab
     Author: Katharina Hayer (khayer)
     Co-created with: GitHub Copilot (Claude Sonnet 4.5)
-    
+
     Key additions:
     - Dual normalization (spike-in + target abundance)
     - Homer motif analysis integration
@@ -167,6 +167,7 @@ include { DEEPTOOLS_HEATMAPS                             } from "../subworkflows
 include { REPEAT_MOTIF_CHECK                             } from "../subworkflows/local/repeat_motif_check"
 include { FRAGSIZE_BY_GENOME                             } from "../subworkflows/local/fragsize_by_genome"
 include { SPIKEIN_QC                                     } from "../subworkflows/local/spikein_qc"
+include { BENCH_VALIDATION_LISTS                         } from "../subworkflows/local/bench_validation"
 include { PEAK_SIGNAL_REPLICATE_QC                       } from "../modules/local/python/peak_signal_replicate_qc"
 include { SPECIES_COMPOSITION                            } from "../modules/local/python/species_composition"
 include { VIRAL_WINDOW_DB_WF                              } from "../subworkflows/local/viral_window_db"
@@ -526,7 +527,7 @@ workflow CUTANDRUN {
                     valid_counts.sum() / valid_counts.size()
                 }
                 .set { ch_mean_target_reads }
-            
+
             ch_mean_target_reads.view { "Mean target genome reads for dual normalization: ${it}" }
         }
 
@@ -625,26 +626,26 @@ workflow CUTANDRUN {
         * MODULE: Compute log2 ratio of ChIP vs control bigwigs
         */
         log.info "Checking bigwig subtract: use_control=${params.use_control}, run_bigwig_subtract=${params.run_bigwig_subtract}"
-        
+
         if(params.use_control && params.run_bigwig_subtract) {
             // Separate bigwigs into target and control
             ch_bigwig.filter { it -> it[0].is_control == false }
             .set { ch_bigwig_target_compare }
-            
+
             ch_bigwig.filter { it -> it[0].is_control == true }
             .set { ch_bigwig_control_compare }
-            
+
             // Match targets with their controls
             // Target: key = control_group (already includes replicate, e.g., "igg_ctrl_1")
             ch_bigwig_target_compare
             .map { row -> [ row[0].control_group, row[0], row[1] ] }
             .set { ch_bigwig_target_keyed }
-            
+
             // Control: key = group + "_" + replicate (e.g., "igg_ctrl_1")
             ch_bigwig_control_compare
             .map { row -> [ row[0].group + "_" + row[0].replicate, row[0], row[1] ] }
             .set { ch_bigwig_control_keyed }
-            
+
             // Combine all targets with all controls, then filter for matching keys
             ch_bigwig_target_keyed
             .combine( ch_bigwig_control_keyed )
@@ -652,7 +653,7 @@ workflow CUTANDRUN {
             .map { row -> [ row[1], row[2], row[5] ] }  // [meta_target, bigwig_target, bigwig_control]
             .set { ch_bigwig_pairs }
             // EXAMPLE CHANNEL STRUCT: [[META_TARGET], BIGWIG_TARGET, BIGWIG_CONTROL]
-            
+
             if (!params.skip_bigwigcompare) {
                 DEEPTOOLS_BIGWIGCOMPARE (
                     ch_bigwig_pairs
@@ -678,7 +679,7 @@ workflow CUTANDRUN {
                 for_promoter_gc: row
             }
             .set { ch_bam_split }
-        
+
         ch_samtools_bai
             .multiMap { row ->
                 for_peakcalling: row
@@ -706,7 +707,6 @@ workflow CUTANDRUN {
             .join(ch_bai_split.for_peakcalling.filter { it -> it[0].is_control == false }.map { meta, bai -> [meta.id, [meta, bai]] }, by: 0)
             .map { sid, left_row, right_row -> [left_row[0], left_row[1], right_row[1]] }
             .set { ch_promoter_gc_bam_bai }
-
 
         if(params.use_control) {
             /*
@@ -859,7 +859,7 @@ workflow CUTANDRUN {
             ch_peaks_primary_split.merge_table.collect{it[1]}.ifEmpty([])
         )
         ch_software_versions = ch_software_versions.mix(MERGE_PEAKS_TABLE.out.versions)
-        
+
         // Save merged peaks to a variable that can be used by multiple downstream processes
         ch_merged_peaks_bed = MERGE_PEAKS_TABLE.out.bed
 
@@ -940,7 +940,7 @@ workflow CUTANDRUN {
                 ch_homer_background
             )
             ch_software_versions = ch_software_versions.mix(HOMER_FINDMOTIFSGENOME_MERGED.out.versions)
-            
+
             // Collect all motif directories for summarization
             HOMER_FINDMOTIFSGENOME_MERGED.out.motifs
                 .map { meta, dir -> dir }
@@ -967,7 +967,7 @@ workflow CUTANDRUN {
             [ [id: 'all_samples'], bams, bais, labels ]
         }
         .set { ch_bams_for_summary }
-        
+
         DEEPTOOLS_MULTIBAMSUMMARY_BED (
             ch_bams_for_summary,
             ch_merged_peaks_bed.collect()
@@ -1220,6 +1220,11 @@ workflow CUTANDRUN {
             ch_software_versions = ch_software_versions.mix(DESEQ2_PEAK_DIFF_ANALYSIS.out.versions)
         }
 
+        if (params.run_bench_validation) {
+            BENCH_VALIDATION_LISTS ( DEEPTOOLS_MULTIBAMSUMMARY_BED.out.table, MERGE_PEAKS_TABLE.out.table, ch_gtf_for_peak_annotation,
+                params.run_deseq2_peak_analysis ? DESEQ2_PEAK_DIFF_ANALYSIS.out.bench_files : Channel.empty(), ch_bigwig_original )
+        }
+
         if(params.run_consensus_all) {
             /*
             * CHANNEL: Group all samples, filter where the number in the group is > 1
@@ -1281,7 +1286,7 @@ workflow CUTANDRUN {
             if(params.run_homer_motifs) {
                 // Create a value channel for the fasta file
                 ch_fasta_for_homer = PREPARE_GENOME.out.fasta.map { it[1] }.first()
-                
+
                 HOMER_FINDMOTIFSGENOME_CONSENSUS (
                     ch_consensus_peaks_unfilt,
                     ch_fasta_for_homer,
@@ -1289,24 +1294,24 @@ workflow CUTANDRUN {
                     ch_homer_background
                 )
                 ch_software_versions = ch_software_versions.mix(HOMER_FINDMOTIFSGENOME_CONSENSUS.out.versions)
-                
+
                 // Collect all consensus motif directories
                 HOMER_FINDMOTIFSGENOME_CONSENSUS.out.motifs
                     .map { meta, dir -> dir }
                     .collect()
                     .set { ch_motif_dirs_consensus }
-                
+
                 // Combine with merged peaks motifs and generate summary
                 ch_motif_dirs_merged
                     .mix(ch_motif_dirs_consensus.flatten())
                     .collect()
                     .set { ch_all_motif_dirs }
-                
+
                 SUMMARIZE_HOMER_MOTIFS (
                     ch_all_motif_dirs
                 )
                 ch_software_versions = ch_software_versions.mix(SUMMARIZE_HOMER_MOTIFS.out.versions)
-                
+
                 // Generate motif comparison tables
                 CREATE_MOTIF_COMPARISON_TABLES (
                     ch_all_motif_dirs
@@ -1358,19 +1363,17 @@ workflow CUTANDRUN {
                     .mix(ch_bigwig_subtract.collect{it[1]}.flatten().ifEmpty([]))
                     .collect()
             }
-            
+
             IGV_SESSION (
                 ch_igv_fasta,
                 ch_igv_fasta_index,
                 PREPARE_GENOME.out.bed_index,
-                //PREPARE_GENOME.out.gtf.collect(),
                 ch_peaks_primary_split.igv_a.collect{it[1]}.filter{ it -> it.size() > 1}.ifEmpty([]),
                 ch_peaks_secondary.collect{it[1]}.filter{ it -> it.size() > 1}.ifEmpty([]),
                 ch_bigwig_for_igv,
                 params.igv_sort_by_groups,
                 'igv_session'
             )
-            //ch_software_versions = ch_software_versions.mix(IGV_SESSION.out.versions)
 
             /*
             * MODULE: Create downsampled igv session (using downsampled bigwigs + subtract)
@@ -1605,7 +1608,6 @@ workflow CUTANDRUN {
                      "skip_bigwigcompare is true, so the split metagene was skipped."
         }
 
-
         /*
         * CHANNEL: Combine bam and bai files on id
         */
@@ -1647,7 +1649,6 @@ workflow CUTANDRUN {
         ch_frag_len_hist_mqc = FRAG_LEN_HIST.out.frag_len_mqc
         ch_software_versions = ch_software_versions.mix(FRAG_LEN_HIST.out.versions)
     }
-
 
     if (params.run_multiqc) {
         workflow_summary    = WorkflowCutandrun.paramsSummaryMultiqc(workflow, summary_params)
