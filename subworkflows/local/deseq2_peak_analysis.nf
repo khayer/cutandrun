@@ -11,6 +11,7 @@
  */
 
 include { DESEQ2_PEAK_ANALYSIS } from "../../modules/local/r/deseq2_peak_analysis/main"
+include { DESEQ2_ENRICHMENT_INTERACTION } from "../../modules/local/r/deseq2_enrichment_interaction/main"
 
 workflow DESEQ2_PEAK_DIFF_ANALYSIS {
     take:
@@ -95,6 +96,16 @@ workflow DESEQ2_PEAK_DIFF_ANALYSIS {
             ch_spikein_table
         )
         ch_versions = ch_versions.mix(DESEQ2_PEAK_ANALYSIS.out.versions)
+
+        // 2026-12-04: the same contrasts, asking instead whether the peak's
+        // enrichment OVER ITS CONTROL ANTIBODY changes. Runs here rather than in
+        // the main workflow body, which is at the JVM method size limit.
+        DESEQ2_ENRICHMENT_INTERACTION (
+            ch_deseq2_inputs,
+            gtf_file,
+            file(params.input)
+        )
+        ch_versions = ch_versions.mix(DESEQ2_ENRICHMENT_INTERACTION.out.versions)
     }
 
     emit:
@@ -103,9 +114,11 @@ workflow DESEQ2_PEAK_DIFF_ANALYSIS {
     bedgraph = DESEQ2_PEAK_ANALYSIS.out.bedgraph
     volcano_plot = DESEQ2_PEAK_ANALYSIS.out.volcano_plot
     ma_plot = DESEQ2_PEAK_ANALYSIS.out.ma_plot
+    interaction = DESEQ2_ENRICHMENT_INTERACTION.out.results
     // files BENCH_VALIDATION reads (2026-12-04): both result tables and the size factors
     bench_files = DESEQ2_PEAK_ANALYSIS.out.results
-        .mix(DESEQ2_PEAK_ANALYSIS.out.spikein_results, DESEQ2_PEAK_ANALYSIS.out.size_factors)
+        .mix(DESEQ2_PEAK_ANALYSIS.out.spikein_results, DESEQ2_PEAK_ANALYSIS.out.size_factors,
+             DESEQ2_ENRICHMENT_INTERACTION.out.results)
         .map { it[1] }
     versions = ch_versions
 }

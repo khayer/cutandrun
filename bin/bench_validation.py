@@ -2,7 +2,7 @@
 # =============================================================================
 # bench_validation.py
 # Authors: Katharina E. Hayer, co-created with Claude
-# Version: 1.0.0
+# Version: 1.1.0
 # Date:    2026-12-04
 #
 # Lists and genome tracks for follow-up at the bench (qPCR primers, pilot
@@ -58,7 +58,7 @@ from bisect import bisect_left
 
 import numpy as np
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 MIN_FONT = 12
 INK = "#1A1A1A"
 MUTED = "#555555"
@@ -174,6 +174,25 @@ def read_deseq(path):
                 except (TypeError, ValueError):
                     return float("nan")
             out[key] = (num("log2FoldChange"), num("padj"), num("stat"))
+    return out
+
+
+def read_interaction(path):
+    """<contrast>_enrichment_interaction.csv -> {(chr,start,end): (log2fc, padj, control_reads)}.
+    The change in enrichment OVER THE CONTROL ANTIBODY between the two conditions."""
+    out = {}
+    with open(path, newline="") as fh:
+        for rec in csv.DictReader(fh):
+            try:
+                key = (rec["chrom"], int(float(rec["start"])), int(float(rec["end"])))
+            except (KeyError, ValueError):
+                continue
+            def num(k):
+                try:
+                    return float(rec.get(k, "NA"))
+                except (TypeError, ValueError):
+                    return float("nan")
+            out[key] = (num("log2FoldChange"), num("padj"), num("control_antibody_reads"))
     return out
 
 
@@ -348,7 +367,8 @@ def reproducible_rows(d, g):
     return rows, ms
 
 
-def contrast_rows(d, treat, ctrl, res_med, res_spk, sf_spk, sf_med, padj_cut):
+def contrast_rows(d, treat, ctrl, res_med, res_spk, sf_spk, sf_med, padj_cut, res_int=None,
+                  min_control=10, interaction_padj=0.05):
     """One dict per peak that is significant under either normalisation."""
     tm = [s for s in sorted(d.members.get(treat, []))]
     cm = [s for s in sorted(d.members.get(ctrl, []))]
@@ -406,6 +426,26 @@ def contrast_rows(d, treat, ctrl, res_med, res_spk, sf_spk, sf_med, padj_cut):
                 caution.append("the control antibody changes the same way at this peak")
         if igg_all and igg_bg > 0 and igg_mean[i] > 3.0 * igg_bg:
             caution.append("high control signal: a high-background region")
+        # The change in enrichment over the control antibody. A peak that rises
+        # only because the whole library rose cancels here, so this is the column
+        # that separates a real change from a background shift.
+        ix = res_int.get(key) if res_int else None
+        if ix is not None:
+            i_lfc, i_padj, i_ctrl = ix
+            if i_padj == i_padj and i_padj < interaction_padj and (i_lfc > 0) == up:
+                survives = "yes"
+            elif i_ctrl == i_ctrl and i_ctrl < min_control:
+                survives = "untestable"
+                caution.append("too few control-antibody reads to test the change in enrichment")
+            elif i_padj != i_padj:
+                survives = "untestable"
+                caution.append("the change in enrichment over the control antibody could not be tested here")
+            else:
+                survives = "not_shown"
+                caution.append("the rise in enrichment over the control antibody is not significant here")
+        else:
+            survives = "NA"
+            i_lfc = i_padj = float("nan")
         if sig_m and agree and focus_n == focus_tot:
             prio = 1
         elif agree and focus_n == focus_tot:
@@ -415,9 +455,12 @@ def contrast_rows(d, treat, ctrl, res_med, res_spk, sf_spk, sf_med, padj_cut):
         rows.append(dict(
             i=i, up=up, prio=prio, sig_m=sig_m, sig_s=sig_s, med=m, spk=sp, agree=agree,
             nt=nt, nc=nc, n_tm=len(tm), n_cm=len(cm), igg_t=igg_t, igg_c=igg_c,
+            survives=survives, int_lfc=i_lfc, int_padj=i_padj,
+            int_ctrl=(ix[2] if ix is not None else float("nan")),
             caution="; ".join(caution) or ".", stat=abs(lead[2]) if lead[2] == lead[2] else 0.0,
             counts=[(s, int(round(d.counts[i, d.idx[s]]))) for s in tm + cm]))
-    rows.sort(key=lambda r: (r["prio"], -r["stat"]))
+    rows.sort(key=lambda r: ({"yes": 0, "untestable": 1, "NA": 1, "not_shown": 2}[r["survives"]],
+                             r["prio"], -r["stat"]))
     return rows, tm, cm, t_igg, c_igg
 
 
@@ -441,7 +484,9 @@ def write_contrast_table(path, d, rows, tm, cm):
     with open(path, "w") as out:
         out.write("\t".join([
             "rank", "priority", "chrom", "start", "end", "width", "nearest_gene", "gene_strand",
-            "distance_to_tss", "location", "significant_under", "log2fc_median_ratio",
+            "distance_to_tss", "location", "survives_enrichment_test",
+            "log2fc_enrichment_over_control", "padj_enrichment_over_control",
+            "control_antibody_reads", "significant_under", "log2fc_median_ratio",
             "padj_median_ratio", "log2fc_spikein", "padj_spikein", "replicates_agree",
             "called_in_treatment", "called_in_control", "control_antibody_cpm_treatment",
             "control_antibody_cpm_control"] + ["reads_" + s for s in tm + cm] + ["caution"]) + "\n")
@@ -451,7 +496,9 @@ def write_contrast_table(path, d, rows, tm, cm):
             under = "both" if r["sig_m"] and r["sig_s"] else ("median_ratio" if r["sig_m"] else "spikein_only")
             m, sp = r["med"], r["spk"]
             out.write("\t".join([
-                str(k), str(r["prio"]), c, str(s), str(e), str(e - s), gene, strand, str(dist), loc, under,
+                str(k), str(r["prio"]), c, str(s), str(e), str(e - s), gene, strand, str(dist), loc,
+                r["survives"], fnum(r["int_lfc"]), fnum(r["int_padj"], "%.3g"),
+                fnum(r["int_ctrl"], "%.0f"), under,
                 fnum(m[0] if m else None), fnum(m[1] if m else None, "%.3g"),
                 fnum(sp[0] if sp else None), fnum(sp[1] if sp else None, "%.3g"),
                 "yes" if r["agree"] else "no",
@@ -685,6 +732,20 @@ priority
        the group where it is higher
     2  the same, but significant with spike-in size factors only
     3  significant, with a caution
+survives_enrichment_test
+    yes         the peak's enrichment over its OWN control antibody rises in the
+                same direction (DESEQ2_ENRICHMENT_INTERACTION, same cut-off).
+                The strongest kind of candidate: anything that lifted the target
+                and its control antibody together, such as extra non-specific
+                DNA released by the treated cells, cancels in that test.
+    not_shown   the test did not show a rise in enrichment over the control
+                antibody. With few control-antibody reads this can be low power
+                rather than background, so read it together with
+                control_antibody_reads; it is weaker evidence than a "yes".
+    untestable  too few control-antibody reads there, or the test returned
+                nothing. Not evidence either way.
+    NA          the interaction test was not run for this contrast.
+    Rows are ordered yes first, then untestable, then not_shown.
 caution  says what fails. "." means nothing was flagged.
 
 Cautions that apply to every list
@@ -714,6 +775,12 @@ def main():
     ap.add_argument("--gtf", required=True)
     ap.add_argument("--deseq", nargs="*", default=[], help="<treatment>_vs_<control>_results.csv and _results_spikein.csv files")
     ap.add_argument("--size-factors", nargs="*", default=[], help="<treatment>_vs_<control>_size_factors.tsv files")
+    ap.add_argument("--interaction", nargs="*", default=[],
+                    help="<treatment>_vs_<control>_enrichment_interaction.csv files")
+    ap.add_argument("--min-control-count", type=int, default=10,
+                    help="below this many control-antibody reads the enrichment test is called untestable")
+    ap.add_argument("--interaction-padj", type=float, default=0.05,
+                    help="adjusted p-value cut-off used by the enrichment interaction test")
     ap.add_argument("--bigwigs", nargs="*", default=[])
     ap.add_argument("--outdir", default="for_bench_validation")
     ap.add_argument("--padj", type=float, default=0.05)
@@ -795,6 +862,11 @@ def main():
         if not m or os.path.getsize(p) == 0:
             continue
         contrasts.setdefault((m.group(1), m.group(2)), {})["spk" if m.group(3) else "med"] = p
+    ints = {}
+    for p in a.interaction:
+        m = re.match(r"(.+)_vs_(.+?)_enrichment_interaction\.csv$", os.path.basename(p))
+        if m and os.path.getsize(p) > 0:
+            ints[(m.group(1), m.group(2))] = p
     sfs = {}
     for p in a.size_factors:
         m = re.match(r"(.+)_vs_(.+?)_size_factors\.tsv$", os.path.basename(p))
@@ -808,7 +880,9 @@ def main():
         res_med = read_deseq(files["med"]) if "med" in files else None
         res_spk = read_deseq(files["spk"]) if "spk" in files else None
         sf_spk, sf_med = read_size_factors(sfs[(treat, ctrl)]) if (treat, ctrl) in sfs else ({}, {})
-        rows, tm, cm, t_igg, c_igg = contrast_rows(d, treat, ctrl, res_med, res_spk, sf_spk, sf_med, a.padj)
+        res_int = read_interaction(ints[(treat, ctrl)]) if (treat, ctrl) in ints else None
+        rows, tm, cm, t_igg, c_igg = contrast_rows(d, treat, ctrl, res_med, res_spk, sf_spk, sf_med,
+                                                   a.padj, res_int, a.min_control_count, a.interaction_padj)
         annotate(rows)
         cdir = os.path.join(a.outdir, "%s_vs_%s" % (safe(treat), safe(ctrl)))
         os.makedirs(cdir, exist_ok=True)
@@ -831,10 +905,18 @@ def main():
             pr = [sum(1 for r in sub if r["prio"] == q) for q in (1, 2, 3)]
             line = "%s vs %s: %d peaks %s in %s (%d also significant without the spike-in; priority 1/2/3: %d/%d/%d)" % (
                 treat, ctrl, len(sub), word, treat, n_m, pr[0], pr[1], pr[2])
+            n_surv = sum(1 for r in sub if r["survives"] == "yes")
+            if res_int is not None:
+                line_extra = "; %d also rise in enrichment over the control antibody" % n_surv
+            else:
+                line_extra = ""
             if direction:
                 ng = write_gene_table(os.path.join(cdir, "target_genes_increased_in_%s.tsv" % safe(treat)), d, sub)
                 line += "; %d genes" % ng
-            summary.append(line)
+            summary.append(line + line_extra)
+        if res_int is None:
+            summary.append("%s vs %s: no enrichment interaction file; the lists cannot say whether "
+                           "the change survives a comparison against the control antibody" % (treat, ctrl))
         if res_spk is None:
             summary.append("%s vs %s: no spike-in result file; lists use median-of-ratios size factors only" % (treat, ctrl))
         rr, ms = repro.get(ctrl, (None, []))

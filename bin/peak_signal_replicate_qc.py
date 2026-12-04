@@ -2,8 +2,16 @@
 # =============================================================================
 # peak_signal_replicate_qc.py
 # Authors: Katharina E. Hayer, co-created with Claude
-# Version: 1.1.1
+# Version: 1.1.2
 # Date:    2026-12-04
+#
+# 1.1.2 (2026-12-04): two notes in cross_replicate_signal.tsv, so that the table
+#   can be read without working through the signal and control columns:
+#   "not above its control" when the other replicate shows no enrichment at the
+#   one-replicate-only peaks (recovered_fraction can still be positive there,
+#   because background peaks sit below the control), and "shared peaks have a
+#   high control" when the peaks both replicates call are places where the
+#   control is high as well.
 #
 # 1.1.1 (2026-12-04): two faults found on the first real data.
 #   (a) cross-replicate signal used medians of per-peak values. With a handful
@@ -109,7 +117,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.colors import LinearSegmentedColormap
 
-VERSION = "1.1.1"
+VERSION = "1.1.2"
 MIN_FONT = 12
 INK = "#1A1A1A"
 MUTED = "#555555"
@@ -186,7 +194,7 @@ def read_presence(path, samples):
 
 def read_design(path, samples):
     """samplesheet -> group, role and control group per sample."""
-    group, ctrl_of_group, is_ctrl_group = {}, {}, set()
+    group, ctrl_of_group, is_ctrl_group, replicates = {}, {}, set(), []
     with open(path, newline="") as fh:
         text = fh.read().replace("\r", "")
     rd = csv.DictReader(text.splitlines())
@@ -199,15 +207,19 @@ def read_design(path, samples):
         r = (rec[names["replicate"]] or "").strip()
         if not g:
             continue
-        s = "%s_R%s" % (g, r)
+        replicates.append((g, r))
         c = (rec.get(names.get("control", ""), "") or "").strip()
-        group[s] = g
         if c:
             ctrl_of_group[g] = c
-    is_ctrl_group = set(ctrl_of_group.values()) | set(g for g in set(group.values()) if g not in ctrl_of_group)
+    sample_groups = set(g for g, _ in replicates)
+    is_ctrl_group = set(ctrl_of_group.values()) | set(g for g in sample_groups if g not in ctrl_of_group)
     for s in samples:
+        for g, r in replicates:
+            if re.fullmatch(re.escape(g) + r"_R" + re.escape(r) + r"(?:_T\d+)?", s):
+                group[s] = g
+                break
         if s not in group:
-            group[s] = re.sub(r"_R\d+$", "", s)
+            group[s] = re.sub(r"_R\d+(?:_T\d+)?$", "", s)
     return group, ctrl_of_group, is_ctrl_group
 
 
@@ -310,10 +322,10 @@ def paired_control(sample, controls):
     used to measure a replicate is not the one used to call peaks in another."""
     if not controls:
         return None
-    m = re.search(r"_R(\d+)$", sample)
+    m = re.search(r"_R(\d+)(?:_T\d+)?$", sample)
     r = int(m.group(1)) if m else 1
     for c in controls:
-        mc = re.search(r"_R(\d+)$", c)
+        mc = re.search(r"_R(\d+)(?:_T\d+)?$", c)
         if mc and int(mc.group(1)) == r:
             return c
     return controls[(r - 1) % len(controls)]
@@ -406,6 +418,10 @@ def top_and_cross(a, keys, cpm, idx, members, ctrl_of_group, ctrl_groups, presen
                         note.append("one control replicate served for calling and for measuring: values are inflated")
                     elif c_on == c_on and c_ne == c_ne and c_ne > 0 and c_on < 0.67 * c_ne:
                         note.append("control is lower at one-replicate-only peaks than at background peaks; enrichment there is partly a low control")
+                    if e_on == e_on and e_on <= 0.2 and ctl[B]:
+                        note.append("%s is not above its control at the one-replicate-only peaks" % B)
+                    if c_sh == c_sh and c_ne == c_ne and c_ne > 0 and c_sh > 3.0 * c_ne:
+                        note.append("shared peaks have a high control (%.0f against %.0f CPM at background peaks): high-background regions" % (c_sh, c_ne))
                     if int(shared.sum()) < 50:
                         note.append("fewer than 50 shared peaks")
                     out_c.write("%s\t%s\t%s\t%d\t%d\t%d\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n" % (

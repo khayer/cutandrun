@@ -55,12 +55,13 @@ files, so in Spikein mode they carry the spike-in scaling.
 | Parameter | Default | Meaning |
 | --- | --- | --- |
 | `run_bench_validation` | `true` | Run the step. |
-| `bench_validation_padj` | `0.05` | Adjusted p-value cut-off for the lists. |
+| `bench_validation_padj` | `0.05` | Adjusted p-value cut-off for the DESeq2 lists. |
 | `bench_validation_top_tracks` | `12` | Loci drawn per list. |
 | `bench_validation_flank` | `5000` | Base pairs shown on each side of the peak. |
 
 The step also runs without DESeq2 contrasts; it then writes the reproducible
-peak lists only.
+peak lists only. The enrichment annotation uses the separate
+`deseq2_interaction_padj` cut-off.
 
 ## Standalone use
 
@@ -71,6 +72,7 @@ python3 bin/bench_validation.py \
     --samplesheet samplesheet.csv --gtf genes.gtf \
     --deseq 03_peak_calling/09_deseq2_analysis/*/*_results*.csv \
     --size-factors 03_peak_calling/09_deseq2_analysis/*/*_size_factors.tsv \
+    --interaction 03_peak_calling/09_deseq2_analysis/*/*_enrichment_interaction.csv \
     --bigwigs <bigwig folder>/*.bigWig \
     --outdir 04_reporting/for_bench_validation
 ```

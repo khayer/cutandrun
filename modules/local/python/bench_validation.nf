@@ -43,6 +43,7 @@ process BENCH_VALIDATION {
     export MPLCONFIGDIR=\$PWD/.mpl
     deseq=\$(ls deseq/*_results.csv deseq/*_results_spikein.csv 2>/dev/null || true)
     sizef=\$(ls deseq/*_size_factors.tsv 2>/dev/null || true)
+    interaction=\$(ls deseq/*_enrichment_interaction.csv 2>/dev/null || true)
     bws=\$(ls bigwig/*.bigWig bigwig/*.bw 2>/dev/null || true)
 
     python ${workflow.projectDir}/bin/bench_validation.py \\
@@ -52,6 +53,7 @@ process BENCH_VALIDATION {
         --gtf ${gtf} \\
         --deseq \$deseq \\
         --size-factors \$sizef \\
+        --interaction \$interaction \\
         --bigwigs \$bws \\
         --outdir for_bench_validation \\
         ${args}

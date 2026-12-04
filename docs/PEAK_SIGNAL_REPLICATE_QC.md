@@ -131,6 +131,11 @@ reads per peak those are zero and the table was uninformative.)
   is lower at the A-only peaks than at background, part of the enrichment there
   is a low control, and the row carries a note.
 - Rows with fewer than 50 shared peaks are flagged; their sets are not drawn.
+- Read `enrichment_one_only` itself before `recovered_fraction`. Background peaks
+  usually sit below the control, so a set can recover part of the distance to the
+  shared peaks and still not be above its control. The row then says so (v1.1.2).
+- A note also marks groups whose shared peaks have a high control: those are
+  regions where every library is high, not clean peaks.
 
 Limits: "neither" is made of peaks of other groups in the run, not of random
 genome, so it is a background of peak-like regions. With one control replicate

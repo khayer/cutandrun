@@ -1027,6 +1027,22 @@
                     "description": "Replicate QC on signal at the merged peaks: clustered correlation heatmap, PCA and a per-group table against the IgG.",
                     "help_text": "Uses the count table over the merged peaks and the peak presence table, so it adds no pass over the BAMs. Peaks on contigs matching homer_background_exclude are left out."
                 },
+                "run_deseq2_enrichment_interaction": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "For every DESeq2 contrast, also test whether each peak's enrichment over its own control antibody changes between the two conditions (~ antibody + treatment + antibody:treatment).",
+                    "help_text": "Anything that moves the target and its control antibody together cancels, so it needs no spike-in. A contrast whose conditions share one control group is skipped. See docs/DESEQ2_ENRICHMENT_INTERACTION.md."
+                },
+                "deseq2_interaction_padj": {
+                    "type": "number",
+                    "default": 0.05,
+                    "description": "Adjusted p-value cut-off for the significant file of the enrichment interaction test."
+                },
+                "deseq2_interaction_min_control": {
+                    "type": "integer",
+                    "default": 10,
+                    "description": "Peaks with fewer control-antibody reads than this across all control libraries are flagged; the test has little power there."
+                },
                 "run_bench_validation": {
                     "type": "boolean",
                     "default": true,
