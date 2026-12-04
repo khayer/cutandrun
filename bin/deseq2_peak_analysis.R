@@ -265,7 +265,7 @@ final_peaks <- IRanges::reduce(c(treatment_union, control_union))
 cat("Peaks in either group (union):", length(final_peaks), "\n")
 
 # Load count table
-counts_df <- read.delim(args$`counts-table`, skip = 1)
+counts_df <- read.delim(args$`counts-table`, skip = 1, header = FALSE)
 # v1.1 (2026-12-01): leave out peaks on contigs matching --exclude-contigs.
 # Unplaced and alternate scaffolds collect multi-mapping reads and produced the
 # strongest "significant" peaks in a real contrast; they are not interpretable.

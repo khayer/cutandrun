@@ -187,7 +187,7 @@ if (length(missing) > 0) {
   stop("these samples have no column in the count table: ", paste(missing, collapse = ", "))
 }
 
-counts_df <- read.delim(args$`counts-table`, skip = 1)
+counts_df <- read.delim(args$`counts-table`, skip = 1, header = FALSE)
 exclude_rx <- args$`exclude-contigs`
 if (!is.null(exclude_rx) && nzchar(exclude_rx)) {
   drop_rows <- grepl(exclude_rx, as.character(counts_df[, 1]), perl = TRUE)
