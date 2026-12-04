@@ -1,7 +1,7 @@
 /*
  * Module: PEAK_SIGNAL_REPLICATE_QC
  * Authors: Katharina E. Hayer, co-created with Claude
- * Version: 1.0.1  |  Date: 2026-12-02
+ * Version: 1.1.0  |  Date: 2026-12-04
  *
  * Replicate quality on SIGNAL AT PEAKS: a clustered correlation heatmap, a
  * PCA, and one table per target group that compares replicate-vs-replicate
@@ -36,6 +36,8 @@ process PEAK_SIGNAL_REPLICATE_QC {
     path "peak_signal_qc.replicate_summary.tsv"  , emit: summary
     path "peak_signal_qc.correlation_matrix.tsv" , emit: matrix
     path "peak_signal_qc.pca.tsv"                , emit: pca_table
+    path "peak_signal_qc.top_peak_recovery.tsv"     , emit: top_recovery, optional: true
+    path "peak_signal_qc.cross_replicate_signal.tsv", emit: cross_signal, optional: true
     path "peak_signal_qc.*.pdf"                  , emit: pdf
     path "peak_signal_qc.*.png"                  , emit: png
     path "versions.yml"                          , emit: versions

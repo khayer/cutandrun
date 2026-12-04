@@ -82,3 +82,57 @@ bin/peak_signal_replicate_qc.py \
 
 On synthetic tables, standalone and as a Nextflow process. Not yet on real
 data or in the cluster containers when written.
+
+## Top-peak recovery and cross-replicate signal (v1.1.0, 2026-12-04)
+
+Overlap of whole peak lists can be low for two different reasons: the peaks are
+not real, or they are real but weak, so each replicate catches a different
+subset above the calling threshold. Two analyses tell these apart. Both need
+the peak calls (`--presence`) and at least two replicates in a group.
+
+**Controls.** Each replicate is compared with the control replicate it was
+called against (same replicate number), never the control mean. With a shared
+control, loci where the control happens to be low are called in both replicates
+and look enriched in both, with no real signal. A synthetic group without any
+real peak showed 27 to 45% top-peak recovery under a shared control and chance
+level under paired controls.
+
+### `peak_signal_qc.top_peak_recovery.tsv` and `.pdf`
+
+The peaks of one replicate are ranked by signal over its control (difference
+over its Poisson error; a plain ratio would put low-count loci with an empty
+control on top). For the strongest 100, 250, 500 ... and for all peaks, the
+table gives the share also called in the other replicate, next to `chance_pct`,
+the share of all merged peaks called there.
+
+- Top ranks far above chance and falling towards the tail: real peaks, weak signal.
+- Flat near chance at every rank: the calls do not replicate.
+
+### `peak_signal_qc.cross_replicate_signal.tsv` and `.pdf`
+
+For each ordered pair (called in A, measured in B), the merged peaks are split
+without looking at B's signal: called in both, called in A only, called in
+neither replicate of the group (peaks of other groups, as background). The
+table gives B's median log2 signal over its control in each set.
+
+- `recovered_fraction`: how much of the enrichment at shared peaks is seen, in
+  B, at peaks B did not call. Near 1: real, under-called. Near 0: not reproduced.
+- `pct_one_only_above_neither_median`: 50% is what background gives.
+- The `control_*` columns show the control alone in the same sets. If the control
+  is lower at the A-only peaks than at background, part of the enrichment there
+  is a low control, and the row carries a note.
+- Rows with fewer than 50 shared peaks are flagged; their sets are not drawn.
+
+Limits: "neither" is made of peaks of other groups in the run, not of random
+genome, so it is a background of peak-like regions. With one control replicate
+the same control serves calling and measuring, and values are inflated (noted).
+
+### Two columns added to `replicate_summary.tsv`
+
+The two original correlation columns are biased in opposite directions.
+`within_group_spearman` and `enrichment_spearman` are computed on the union of
+a group's peaks, which pushes them down (below zero when replicates share few
+peaks); `enrichment_spearman` also divides both replicates by the same control
+mean, which pushes it up. `within_group_spearman_all_peaks` (all merged peaks)
+and `enrichment_spearman_split_control` (a different control replicate each)
+remove one bias each. None of the four is a verdict on its own.
