@@ -151,22 +151,19 @@ if (length(unique(vapply(cells, function(x) x$group, ""))) != 4) {
 cat("=== Enrichment interaction ===\n")
 for (c0 in cells) cat(sprintf("  %-9s %-9s %s\n", c0$antibody, c0$treatment, c0$group))
 
+# One row per BIOLOGICAL replicate. Which count columns carry it is decided by
+# the count table, not by the samplesheet: the pipeline merges technical
+# libraries before alignment, so a samplesheet with one row per technical
+# replicate normally ends up as a single column (group_R1). Only a run with
+# run_cat_fastq = false keeps them apart as group_R1_T1, group_R1_T2.
 samples_of <- function(g) {
   rows <- samplesheet[samplesheet$group == g, ]
   if (nrow(rows) == 0) stop("no samples in the samplesheet for group: ", g)
-  if ("id" %in% colnames(rows) && all(!is.na(rows$id) & nzchar(rows$id))) {
-    sample_names <- as.character(rows$id)
-  } else {
-    tech_rep <- ave(seq_len(nrow(rows)), rows$replicate, FUN = seq_along)
-    sample_names <- paste0(rows$group, "_R", rows$replicate, "_T", tech_rep)
-  }
-  data.frame(sample = sample_names, bio_sample = paste0(rows$group, "_R", rows$replicate),
-             stringsAsFactors = FALSE)
+  unique(paste0(rows$group, "_R", rows$replicate))
 }
 
 design_df <- do.call(rbind, lapply(cells, function(c0) {
-  s <- samples_of(c0$group)
-  data.frame(s, group = c0$group, antibody = c0$antibody,
+  data.frame(sample = samples_of(c0$group), group = c0$group, antibody = c0$antibody,
              treatment = c0$treatment, stringsAsFactors = FALSE)
 }))
 
@@ -175,21 +172,19 @@ design_df <- do.call(rbind, lapply(cells, function(c0) {
 # -----------------------------------------------------------------------------
 header_cols <- strsplit(readLines(args$`counts-table`, n = 1), "\t")[[1]]
 header_cols <- gsub("['\"]", "", header_cols)
-# Column names may carry a technical replicate suffix (group_R1_T1), as the
-# Python steps of this pipeline also allow.
-match_column <- function(sample) {
-  hit <- which(header_cols == sample)
-  if (length(hit) == 0) {
-    hit <- grep(paste0("^", gsub("([.|()\\^{}+$*?\\[\\]])", "\\\\\\1", sample), "(_T[0-9]+)?$"),
-                header_cols)
-  }
-  if (length(hit) == 0) NA_integer_ else hit[1]
+# Every count column that belongs to a biological replicate: its plain name, or
+# one column per technical library (group_R1_T1, group_R1_T2).
+columns_of <- function(bio) {
+  pattern <- paste0("^", gsub("([.|()\\^{}+$*?\\[\\]])", "\\\\\\1", bio), "(_T[0-9]+)?$")
+  hit <- grep(pattern, header_cols)
+  hit[hit > 3]
 }
-design_df$column <- vapply(design_df$sample, match_column, integer(1))
-if (anyNA(design_df$column)) {
+sample_columns <- lapply(design_df$sample, columns_of)
+names(sample_columns) <- design_df$sample
+missing <- design_df$sample[lengths(sample_columns) == 0]
+if (length(missing) > 0) {
   cat("Available columns:", paste(header_cols[-(1:3)], collapse = ", "), "\n")
-  stop("these samples have no column in the count table: ",
-       paste(design_df$sample[is.na(design_df$column)], collapse = ", "))
+  stop("these samples have no column in the count table: ", paste(missing, collapse = ", "))
 }
 
 counts_df <- read.delim(args$`counts-table`, skip = 1)
@@ -229,22 +224,19 @@ counts_df <- counts_df[keep, , drop = FALSE]
 cat("Peaks tested:", nrow(counts_df), "\n")
 
 chrom <- as.character(counts_df[, 1]); start <- counts_df[, 2]; end <- counts_df[, 3]
-counts_mat <- as.matrix(counts_df[, design_df$column, drop = FALSE])
-mode(counts_mat) <- "numeric"
-colnames(counts_mat) <- design_df$sample
-rownames(counts_mat) <- paste(chrom, start, end, sep = ":")
-
-# Technical libraries from the same biological replicate are summed before
-# fitting the model; they are not independent biological replicates.
-bio_samples <- unique(design_df$bio_sample)
-if (length(bio_samples) < nrow(design_df)) {
-  cat("Summing technical libraries into", length(bio_samples), "biological replicates\n")
-  counts_mat <- vapply(bio_samples, function(s) {
-    rowSums(counts_mat[, design_df$bio_sample == s, drop = FALSE])
-  }, numeric(nrow(counts_mat)))
-  design_df <- design_df[match(bio_samples, design_df$bio_sample), , drop = FALSE]
-  design_df$sample <- bio_samples
-  colnames(counts_mat) <- bio_samples
+# Technical libraries of one biological replicate are summed before the model;
+# they are not independent replicates.
+counts_mat <- vapply(design_df$sample, function(b) {
+  block <- as.matrix(counts_df[, sample_columns[[b]], drop = FALSE])
+  mode(block) <- "numeric"
+  as.numeric(rowSums(block))
+}, numeric(nrow(counts_df)), USE.NAMES = FALSE)
+counts_mat <- matrix(counts_mat, nrow = nrow(counts_df),
+                     dimnames = list(paste(chrom, start, end, sep = ":"), design_df$sample))
+n_tech <- lengths(sample_columns)
+if (any(n_tech > 1)) {
+  cat("Summed technical libraries for:",
+      paste(sprintf("%s (%d)", names(n_tech)[n_tech > 1], n_tech[n_tech > 1]), collapse = ", "), "\n")
 }
 
 # -----------------------------------------------------------------------------
