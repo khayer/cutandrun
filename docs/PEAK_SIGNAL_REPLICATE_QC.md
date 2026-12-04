@@ -83,7 +83,7 @@ bin/peak_signal_replicate_qc.py \
 On synthetic tables, standalone and as a Nextflow process. Not yet on real
 data or in the cluster containers when written.
 
-## Top-peak recovery and cross-replicate signal (v1.1.0, 2026-12-04)
+## Top-peak recovery and cross-replicate signal (v1.1.1, 2026-12-04)
 
 Overlap of whole peak lists can be low for two different reasons: the peaks are
 not real, or they are real but weak, so each replicate catches a different
@@ -102,23 +102,32 @@ level under paired controls.
 The peaks of one replicate are ranked by signal over its control (difference
 over its Poisson error; a plain ratio would put low-count loci with an empty
 control on top). For the strongest 100, 250, 500 ... and for all peaks, the
-table gives the share also called in the other replicate, next to `chance_pct`,
-the share of all merged peaks called there.
+table gives the share also called in the other replicate, next to
+`merged_set_pct`, the share of all merged peaks called there. That reference is
+not a chance level: the merged set is the union of all calls, so it overstates
+chance, and real data fall below it in the tail.
 
-- Top ranks far above chance and falling towards the tail: real peaks, weak signal.
-- Flat near chance at every rank: the calls do not replicate.
+- High at the top ranks and falling towards the tail: real peaks, weak signal.
+- Flat and low at every rank: the calls do not replicate.
+- Judge against a group known to work (a histone mark reaches 100%).
 
 ### `peak_signal_qc.cross_replicate_signal.tsv` and `.pdf`
 
 For each ordered pair (called in A, measured in B), the merged peaks are split
 without looking at B's signal: called in both, called in A only, called in
 neither replicate of the group (peaks of other groups, as background). The
-table gives B's median log2 signal over its control in each set.
+table gives B's log2 reads over control reads in each set, with reads summed
+over all peaks of the set. (v1.1.0 used medians of per-peak values; with a few
+reads per peak those are zero and the table was uninformative.)
 
 - `recovered_fraction`: how much of the enrichment at shared peaks is seen, in
   B, at peaks B did not call. Near 1: real, under-called. Near 0: not reproduced.
-- `pct_one_only_above_neither_median`: 50% is what background gives.
-- The `control_*` columns show the control alone in the same sets. If the control
+- `pct_one_only_above_control` against `pct_neither_above_control`: share of
+  peaks where B exceeds its control, in the one-replicate-only set and in background.
+  A secondary number: with sparse counts many peaks tie at zero, and a set of
+  busier loci has fewer ties, so even pure noise can show a few points more
+  here. `recovered_fraction` is the one to read.
+- `signal_*` and `control_*` are mean CPM per peak in the same sets. If the control
   is lower at the A-only peaks than at background, part of the enrichment there
   is a low control, and the row carries a note.
 - Rows with fewer than 50 shared peaks are flagged; their sets are not drawn.

@@ -2,8 +2,19 @@
 # =============================================================================
 # peak_signal_replicate_qc.py
 # Authors: Katharina E. Hayer, co-created with Claude
-# Version: 1.1.0
+# Version: 1.1.1
 # Date:    2026-12-04
+#
+# 1.1.1 (2026-12-04): two faults found on the first real data.
+#   (a) cross-replicate signal used medians of per-peak values. With a handful
+#       of reads per peak most peaks have zero reads in the control and many in
+#       the sample, so the medians were exactly zero and recovered_fraction was
+#       0.00 for every group, including the histone control. The sets are now
+#       POOLED: reads summed over all peaks of a set, then compared.
+#   (b) the reference line in the top-peak figure was labelled "chance". It is
+#       the share of all merged peaks called in the other replicate. The merged
+#       set is the union of all calls, so that share overstates chance; real
+#       data fall below it in the tail. Column and legend renamed.
 #
 # 1.1.0 (2026-12-04): two analyses that overlap of whole peak lists cannot give.
 #   (a) top-peak recovery: the peaks of one replicate ranked by signal over its
@@ -68,11 +79,20 @@
 # mean. With a shared control, loci where the control happens to be low get
 # called in both replicates and look enriched in both, without any real signal.
 #
-# Reading the cross-replicate table: recovered_fraction is how much of the
-# enrichment seen at shared peaks is also seen, in the other replicate, at
-# peaks that replicate did NOT call. Near 1: real peaks, under-called. Near 0:
-# not reproduced. The control columns show whether the control itself is lower
-# at those peaks, which would make enrichment look larger than it is.
+# Reading the cross-replicate table. enrichment_* is log2 of reads over control
+# reads, both summed over the peaks of a set (CPM at the merged peaks).
+# recovered_fraction is how much of the enrichment seen at shared peaks is also
+# seen, in the other replicate, at peaks that replicate did NOT call. Near 1:
+# real peaks, under-called. Near 0: not reproduced. signal_* and control_* are
+# mean CPM per peak; if the control is lower at the one-replicate-only peaks
+# than at background peaks, part of the enrichment there is a low control.
+# pct_*_above_control: share of peaks where the replicate has more signal than
+# its control; compare the one-only value with the neither value.
+#
+# Reading the top-peak table. merged_set_pct is the share of all merged peaks
+# called in the other replicate. It is NOT a chance level: the merged set is
+# the union of every sample's calls, so it overstates chance. Judge the curve
+# by its shape (high at the top, falling) and against a group known to work.
 #
 # Needs numpy and matplotlib.
 # =============================================================================
@@ -89,7 +109,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.colors import LinearSegmentedColormap
 
-VERSION = "1.1.0"
+VERSION = "1.1.1"
 MIN_FONT = 12
 INK = "#1A1A1A"
 MUTED = "#555555"
@@ -311,10 +331,11 @@ def top_and_cross(a, keys, cpm, idx, members, ctrl_of_group, ctrl_groups, presen
     fmt = lambda v, f="%.3f": "NA" if v != v else f % v
     with open(a.out_prefix + ".top_peak_recovery.tsv", "w") as out_r, \
          open(a.out_prefix + ".cross_replicate_signal.tsv", "w") as out_c:
-        out_r.write("group\tranked_in\tchecked_in\tpeaks_called_in_ranked\ttop_n\tpct_also_called\tchance_pct\n")
+        out_r.write("group\tranked_in\tchecked_in\tpeaks_called_in_ranked\ttop_n\tpct_also_called\tmerged_set_pct\n")
         out_c.write("group\tcalled_in\tmeasured_in\tn_shared\tn_one_replicate_only\tn_neither\t"
                     "enrichment_shared\tenrichment_one_only\tenrichment_neither\trecovered_fraction\t"
-                    "pct_one_only_above_neither_median\tsignal_shared\tsignal_one_only\tsignal_neither\t"
+                    "pct_one_only_above_control\tpct_neither_above_control\t"
+                    "signal_shared\tsignal_one_only\tsignal_neither\t"
                     "control_shared\tcontrol_one_only\tcontrol_neither\tnote\n")
         for g in sorted(members):
             if g in ctrl_groups:
@@ -357,10 +378,20 @@ def top_and_cross(a, keys, cpm, idx, members, ctrl_of_group, ctrl_groups, presen
                         pct = 100.0 * cB[ia[:x]].mean()
                         out_r.write("%s\t%s\t%s\t%d\t%d\t%.1f\t%.1f\n" % (g, A, B, nA, x, pct, chance))
                         rec_rows.append((g, A, B, x, pct, chance, x == nA))
-                    # ---- 2. cross-replicate signal: measured in B, sets defined without B's signal
+                    # ---- 2. cross-replicate signal: measured in B, sets defined without B's signal.
+                    # Pooled over each set: per-peak values are too sparse for medians.
                     shared, only = cA & cB, cA & ~cB
-                    med = lambda v, m: float(np.median(v[m])) if m.any() else float("nan")
-                    e_sh, e_on, e_ne = med(enr[B], shared), med(enr[B], only), med(enr[B], neither)
+                    tB = cpm[:, idx[B]]
+                    cBc = cpm[:, idx[ctl[B]]] if ctl[B] else np.zeros(nk)
+                    def pooled(m):
+                        k = int(m.sum())
+                        if k == 0:
+                            return float("nan"), float("nan"), float("nan")
+                        st, sc = float(tB[m].sum()), float(cBc[m].sum())
+                        # half a count-equivalent per set keeps the ratio finite when a sum is zero
+                        e = math.log((st + 0.5 / scale) / (sc + 0.5 / scale), 2) if ctl[B] else math.log(st / k + 1.0, 2)
+                        return e, st / k, sc / k
+                    (e_sh, m_sh, c_sh), (e_on, m_on, c_on), (e_ne, m_ne, c_ne) = pooled(shared), pooled(only), pooled(neither)
                     note = []
                     rf = float("nan")
                     if e_sh == e_sh and e_on == e_on and e_ne == e_ne:
@@ -368,21 +399,20 @@ def top_and_cross(a, keys, cpm, idx, members, ctrl_of_group, ctrl_groups, presen
                             rf = (e_on - e_ne) / (e_sh - e_ne)
                         else:
                             note.append("shared peaks are not above background in %s" % B)
-                    above = 100.0 * float((enr[B][only] > e_ne).mean()) if only.any() and e_ne == e_ne else float("nan")
-                    c_on, c_ne = med(lc, only), med(lc, neither)
+                    ab = lambda m: 100.0 * float((tB[m] > cBc[m]).mean()) if m.any() else float("nan")
                     if not cs:
-                        note.append("no control: enrichment is log2 CPM")
+                        note.append("no control: enrichment is log2 mean CPM")
                     elif one_control:
                         note.append("one control replicate served for calling and for measuring: values are inflated")
-                    elif c_on == c_on and c_ne == c_ne and c_ne - c_on > 0.25:
+                    elif c_on == c_on and c_ne == c_ne and c_ne > 0 and c_on < 0.67 * c_ne:
                         note.append("control is lower at one-replicate-only peaks than at background peaks; enrichment there is partly a low control")
                     if int(shared.sum()) < 50:
                         note.append("fewer than 50 shared peaks")
-                    out_c.write("%s\t%s\t%s\t%d\t%d\t%d\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n" % (
+                    out_c.write("%s\t%s\t%s\t%d\t%d\t%d\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n" % (
                         g, A, B, int(shared.sum()), int(only.sum()), int(neither.sum()),
-                        fmt(e_sh), fmt(e_on), fmt(e_ne), fmt(rf, "%.2f"), fmt(above, "%.1f"),
-                        fmt(med(sig[B], shared)), fmt(med(sig[B], only)), fmt(med(sig[B], neither)),
-                        fmt(med(lc, shared)), fmt(c_on), fmt(c_ne), "; ".join(note) or "."))
+                        fmt(e_sh), fmt(e_on), fmt(e_ne), fmt(rf, "%.2f"), fmt(ab(only), "%.1f"), fmt(ab(neither), "%.1f"),
+                        fmt(m_sh, "%.2f"), fmt(m_on, "%.2f"), fmt(m_ne, "%.2f"),
+                        fmt(c_sh, "%.2f"), fmt(c_on, "%.2f"), fmt(c_ne, "%.2f"), "; ".join(note) or "."))
                     cross_rows.append((g, A, B, e_sh if int(shared.sum()) >= 50 else float("nan"),
                                        e_on if int(only.sum()) >= 50 else float("nan"), e_ne, rf))
     return rec_rows, cross_rows
@@ -438,7 +468,7 @@ def plot_top_recovery(a, rec_rows):
     from matplotlib.lines import Line2D
     fig.legend([Line2D([0], [0], color=TARGET_COLOUR, linewidth=2, marker="o", markersize=5),
                 Line2D([0], [0], color=MUTED, linewidth=1.5, linestyle=(0, (4, 3)))],
-               ["one line per ordered replicate pair; last point = all peaks", "chance: share of all merged peaks called in the other replicate"],
+               ["one line per ordered replicate pair; last point = all peaks", "reference: share of ALL merged peaks called in the other replicate (overstates chance)"],
                loc="lower left", bbox_to_anchor=(0.02, 0.38 / fig_h), ncol=1, frameon=False, fontsize=MIN_FONT, labelcolor=INK)
     if a.credit:
         fig.text(0.98, 0.12 / fig_h, a.credit, ha="right", va="bottom", fontsize=MIN_FONT, color=MUTED)
@@ -459,7 +489,10 @@ def plot_cross_signal(a, cross_rows):
             ("called in neither (peaks of other groups)", 5, "#8A8A8A", "D")]
     for y, g in enumerate(groups):
         rows = [r for r in cross_rows if r[0] == g]
-        vals = [float(np.nanmean([r[c] for r in rows])) for _, c, _, _ in sets]
+        vals = []
+        for _, c, _, _ in sets:
+            vv = [r[c] for r in rows if r[c] == r[c]]
+            vals.append(float(np.mean(vv)) if vv else float("nan"))
         fin = [v for v in vals if v == v]
         if fin:
             ax.plot([min(fin), max(fin)], [y, y], color=GRID, linewidth=3, zorder=1)
@@ -470,7 +503,7 @@ def plot_cross_signal(a, cross_rows):
     ax.set_yticklabels(groups, fontsize=MIN_FONT, color=INK)
     ax.set_ylim(len(groups) - 0.5, -0.5)
     ax.axvline(0, color=MUTED, linewidth=1)
-    ax.set_xlabel("Median log2 (signal / control) in the OTHER replicate", fontsize=MIN_FONT, color=INK)
+    ax.set_xlabel("log2 (reads / control reads), pooled over the set, in the OTHER replicate", fontsize=MIN_FONT, color=INK)
     ax.xaxis.grid(True, color=GRID, linewidth=1)
     ax.set_axisbelow(True)
     for sp in ("top", "right", "left"):
