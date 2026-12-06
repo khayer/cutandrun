@@ -685,9 +685,9 @@
                 },
                 "with_report": {
                     "type": "boolean",
-                    "default": false,
-                    "description": "Generate comprehensive HTML report of analysis results",
-                    "help_text": "When enabled, generates CUT&RUN analysis report with PNG visualizations, DESeq2 results, peak annotations, and QC metrics",
+                    "default": true,
+                    "description": "Write the QC page and the results page (two self-contained HTML files) into <outdir>/report.",
+                    "help_text": "cutandrun_qc_report.html answers whether the experiment worked; cutandrun_results_report.html shows what can be taken to the bench. Needs run_multiqc. See docs/REPORTS.md.",
                     "fa_icon": "fas fa-file-alt"
                 },
                 "downsample_target_coverage": {

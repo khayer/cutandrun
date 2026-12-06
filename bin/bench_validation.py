@@ -2,8 +2,8 @@
 # =============================================================================
 # bench_validation.py
 # Authors: Katharina E. Hayer, co-created with Claude
-# Version: 1.1.0
-# Date:    2026-12-04
+# Version: 1.2.0
+# Date:    2026-12-06
 #
 # Lists and genome tracks for follow-up at the bench (qPCR primers, pilot
 # reference sets). It selects and reports; it runs no new statistics.
@@ -58,7 +58,7 @@ from bisect import bisect_left
 
 import numpy as np
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 MIN_FONT = 12
 INK = "#1A1A1A"
 MUTED = "#555555"
@@ -677,8 +677,8 @@ def draw_tracks(path, d, rows, lanes, titles, a):
             fig.text(0.02, 0.12 / fig_h, a.track_unit + ", one scale for all rows. " + a.credit,
                      ha="left", va="center", color=MUTED)
             pdf.savefig(fig)
-            if a.png_first and k == 1:
-                fig.savefig(re.sub(r"\.pdf$", "", path) + ".page1.png", dpi=200)
+            if k <= max(a.png_pages, 1 if a.png_first else 0):
+                fig.savefig(re.sub(r"\.pdf$", "", path) + ".page%d.png" % k, dpi=130)
             plt.close(fig)
             n += 1
     for h in handles.values():
@@ -791,6 +791,8 @@ def main():
     ap.add_argument("--track-unit", default="Signal: bigWig value (largest per bin)")
     ap.add_argument("--credit", default="co-created with Claude")
     ap.add_argument("--png-first", action="store_true", help="also save page 1 of each track file as PNG")
+    ap.add_argument("--png-pages", type=int, default=0,
+                    help="also save the first N pages of each track file as PNG (the HTML report embeds them)")
     ap.add_argument("--version", action="version", version=VERSION)
     a = ap.parse_args()
 
@@ -907,7 +909,7 @@ def main():
                 treat, ctrl, len(sub), word, treat, n_m, pr[0], pr[1], pr[2])
             n_surv = sum(1 for r in sub if r["survives"] == "yes")
             if res_int is not None:
-                line_extra = "; %d also rise in enrichment over the control antibody" % n_surv
+                line_extra = "; %d also %s in enrichment over the control antibody" % (n_surv, "rise" if direction else "fall")
             else:
                 line_extra = ""
             if direction:

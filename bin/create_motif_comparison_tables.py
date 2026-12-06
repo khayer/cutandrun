@@ -441,11 +441,87 @@ def _svg_to_png(svg_file, out_png):
         return False
 
 
+def _read_motif_matrix(motif_file):
+    """HOMER .motif file -> list of [A, C, G, T] probabilities per position."""
+    rows = []
+    try:
+        with open(motif_file) as fh:
+            for line in fh:
+                if line.startswith('>') or not line.strip():
+                    if rows:
+                        break
+                    continue
+                vals = [float(x) for x in line.split()[:4]]
+                if len(vals) == 4:
+                    tot = sum(vals) or 1.0
+                    rows.append([v / tot for v in vals])
+    except Exception:
+        return []
+    return rows
+
+
+def _motif_to_png(motif_file, out_png):
+    """Draw the sequence logo from the HOMER matrix with matplotlib alone.
+
+    Added 2026-12-06 (Katharina E. Hayer, co-created with Claude): the task
+    container has neither cairosvg nor rsvg-convert, so HOMER's SVG logos could
+    not be converted and every PDF row read "No logo". This needs no SVG
+    renderer. Letter height is information content in bits (0 to 2).
+    """
+    import math
+    from matplotlib.textpath import TextPath
+    from matplotlib.patches import PathPatch
+    from matplotlib.transforms import Affine2D
+    from matplotlib.font_manager import FontProperties
+
+    if not motif_file or not Path(motif_file).exists():
+        return False
+    matrix = _read_motif_matrix(motif_file)
+    if not matrix:
+        return False
+    colours = {'A': '#109648', 'C': '#255C99', 'G': '#F7B32B', 'T': '#D62839'}
+    fp = FontProperties(family='DejaVu Sans', weight='bold')
+    glyph = {}
+    for base in 'ACGT':
+        tp = TextPath((0, 0), base, size=1, prop=fp)
+        bb = tp.get_extents()
+        glyph[base] = (tp, bb)
+    try:
+        fig = plt.figure(figsize=(0.35 * len(matrix), 1.2))
+        ax = fig.add_axes([0, 0, 1, 1])
+        for i, probs in enumerate(matrix):
+            info = 2.0 + sum(q * math.log2(q) for q in probs if q > 0)
+            y = 0.0
+            for q, base in sorted(zip(probs, 'ACGT')):
+                h = q * info
+                if h <= 0.01:
+                    continue
+                tp, bb = glyph[base]
+                tr = (Affine2D().translate(-bb.x0, -bb.y0)
+                      .scale(0.95 / bb.width, h / bb.height)
+                      .translate(i + 0.025, y) + ax.transData)
+                ax.add_patch(PathPatch(tp, transform=tr, fc=colours[base], lw=0))
+                y += h
+        ax.set_xlim(0, len(matrix))
+        ax.set_ylim(0, 2)
+        ax.axis('off')
+        fig.savefig(str(out_png), dpi=200, transparent=True)
+        plt.close(fig)
+        return Path(out_png).exists()
+    except Exception:
+        return False
+
+
+def _logo_png(m, out_png):
+    """HOMER's own SVG when a converter exists, else drawn from the matrix."""
+    return _svg_to_png(m.get('svg_file'), out_png) or _motif_to_png(m.get('motif_file'), out_png)
+
+
 def _render_logo_table_pdf(rows, title, output_pdf):
     """Render a table-like PDF with a sequence-logo column using matplotlib axes."""
     n_rows = len(rows)
     n_cols = 7
-    col_labels = ['Rank', 'Motif', 'Consensus', 'P-value', '% Targets', '% Background', 'SVG Logo']
+    col_labels = ['Rank', 'Motif', 'Consensus', 'P-value', '% Targets', '% Background', 'Logo']
     max_motif_len = max([max(1, int(r.get('motif_len', 1))) for r in rows]) if rows else 1
 
     fig_w = 16.5
@@ -513,7 +589,7 @@ def _render_logo_table_pdf(rows, title, output_pdf):
                             aspect='auto',
                         )
                     except Exception:
-                        ax.text(0.5, 0.5, 'SVG render failed', ha='center', va='center', fontsize=7)
+                        ax.text(0.5, 0.5, 'Logo render failed', ha='center', va='center', fontsize=7)
                 else:
                     ax.text(0.5, 0.5, 'No logo', ha='center', va='center', fontsize=7)
 
@@ -548,6 +624,7 @@ def create_known_motif_pdf(homer_dir, output_pdf, top_n=5):
                 'pct_targets': parts[6],
                 'pct_bg': parts[8],
                 'svg_file': str(svg_file) if svg_file.exists() else None,
+                'motif_file': str(homer_dir / 'knownResults' / f"known{i}.motif"),
                 'motif_len': len(parts[1]),
             })
 
@@ -558,7 +635,7 @@ def create_known_motif_pdf(homer_dir, output_pdf, top_n=5):
     with tempfile.TemporaryDirectory() as tmp_dir:
         for idx, m in enumerate(motifs, start=1):
             out_png = Path(tmp_dir) / f"known_{idx}.png"
-            if _svg_to_png(m.get('svg_file'), out_png):
+            if _logo_png(m, out_png):
                 m['logo_png'] = str(out_png)
             else:
                 m['logo_png'] = None
@@ -621,6 +698,7 @@ def create_denovo_motif_pdf(homer_dir, output_pdf, top_n=5):
                 'pct_targets': pct_targets,
                 'pct_bg': pct_bg,
                 'svg_file': svg_file,
+                'motif_file': str(homer_results_dir / f"motif{motif_num}.motif"),
                 'motif_len': len(consensus),
             })
 
@@ -634,7 +712,7 @@ def create_denovo_motif_pdf(homer_dir, output_pdf, top_n=5):
     with tempfile.TemporaryDirectory() as tmp_dir:
         for idx, m in enumerate(motifs, start=1):
             out_png = Path(tmp_dir) / f"denovo_{idx}.png"
-            if _svg_to_png(m.get('svg_file'), out_png):
+            if _logo_png(m, out_png):
                 m['logo_png'] = str(out_png)
             else:
                 m['logo_png'] = None

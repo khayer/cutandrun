@@ -1223,6 +1223,7 @@ workflow CUTANDRUN {
         if (params.run_bench_validation) {
             BENCH_VALIDATION_LISTS ( DEEPTOOLS_MULTIBAMSUMMARY_BED.out.table, MERGE_PEAKS_TABLE.out.table, ch_gtf_for_peak_annotation,
                 params.run_deseq2_peak_analysis ? DESEQ2_PEAK_DIFF_ANALYSIS.out.bench_files : Channel.empty(), ch_bigwig_original )
+            ch_software_versions = ch_software_versions.mix(BENCH_VALIDATION_LISTS.out.versions)
         }
 
         if(params.run_consensus_all) {
@@ -1691,18 +1692,7 @@ workflow CUTANDRUN {
             ch_linear_duplication_mqc.collect{it[1]}.ifEmpty([])
         )
         multiqc_report = MULTIQC.out.report.toList()
-    }
-
-    /*
-    * MODULE: Generate CUT_and_RUN HTML Report
-    */
-    if(params.with_report) {
-        REPORT (
-            Channel.of(
-                params.outdir.startsWith('/') ? params.outdir : "${workflow.launchDir}/${params.outdir}"
-            )
-        )
-        ch_software_versions = ch_software_versions.mix(REPORT.out.versions)
+        if(params.with_report) { REPORT ( ch_software_versions.mix(MULTIQC.out.report).collect().map { params.outdir } ) }
     }
 }
 

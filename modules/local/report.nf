@@ -1,37 +1,63 @@
+/*
+ * Module: REPORT
+ * Authors: Katharina E. Hayer, co-created with Claude
+ * Version: 2.0.0  |  Date: 2026-12-06
+ *
+ * Writes two self-contained HTML pages into <outdir>/report:
+ *   cutandrun_qc_report.html       did the experiment work?
+ *   cutandrun_results_report.html  what can be taken to the bench?
+ * See docs/REPORTS.md.
+ *
+ * The pages are built from the PUBLISHED results folder, so the input is only
+ * a signal that the other steps have finished (all version files and the
+ * MultiQC report). cache is off for the same reason: the folder's content is
+ * not an input Nextflow can track, so a resumed run must rebuild the pages.
+ * The script uses the Python standard library only; nothing is installed.
+ */
 process REPORT {
-    label 'process_medium'
-    container 'docker://python:3.10'
+    tag "qc_and_results"
+    label 'process_single'
+    cache false
+
+    conda "conda-forge::python=3.11"
+    container "${ workflow.containerEngine == 'singularity' && !task.ext.singularity_pull_docker_container ?
+        'https://depot.galaxyproject.org/singularity/multiqc:1.33--pyhdfd78af_0' :
+        'biocontainers/multiqc:1.33--pyhdfd78af_0' }"
 
     input:
-    val staging_dir_path
+    val outdir
 
     output:
-    path "CUT_and_RUN_report.html", emit: html
-    path "versions.yml", emit: versions
+    path "cutandrun_qc_report.html"     , emit: qc
+    path "cutandrun_results_report.html", emit: results
+    path "versions.yml"                 , emit: versions
+
+    when:
+    task.ext.when == null || task.ext.when
 
     script:
+    def args = task.ext.args ?: ''
+    def results = outdir.toString().startsWith('/') ? outdir : "${workflow.launchDir}/${outdir}"
     """
-    set -x  # Print commands for debugging
-    pip install -q jinja2 pandas pyyaml > /dev/null 2>&1
-    
-    echo "========== REPORT PROCESS DEBUG =========="
-    echo "Staging dir path: ${staging_dir_path}"
-    echo "Current directory: \$(pwd)"
-    echo "Python version: \$(python3 --version)"
-    echo "========== Directory Contents =========="
-    ls -la "${staging_dir_path}/" 2>&1 | head -30 || echo "ERROR: Cannot access staging directory!"
-    echo "========== Starting Report Generation =========="
-    
-    python3 ${workflow.projectDir}/bin/report_generator/generator.py \\
-        --staging-dir "${staging_dir_path}" \\
-        --out CUT_and_RUN_report.html 2>&1
-    
-    echo "========== Report Generation Complete =========="
-    
-    cat > versions.yml <<-END_VERSIONS
-        "report_generator":
-            python: \$(python3 --version | awk '{print \$2}')
-            jinja2: \$(python3 -c "import jinja2; print(jinja2.__version__)")
+    python ${workflow.projectDir}/bin/cutandrun_reports.py \\
+        --results "${results}" \\
+        --outdir . \\
+        ${args}
+
+    cat <<-END_VERSIONS > versions.yml
+    "${task.process}":
+        python: \$(python --version | sed 's/Python //')
+        cutandrun_reports.py: \$(python ${workflow.projectDir}/bin/cutandrun_reports.py --version)
+    END_VERSIONS
+    """
+
+    stub:
+    """
+    touch cutandrun_qc_report.html cutandrun_results_report.html
+
+    cat <<-END_VERSIONS > versions.yml
+    "${task.process}":
+        python: stub
     END_VERSIONS
     """
 }
