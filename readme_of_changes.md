@@ -1,9 +1,51 @@
 # Custom Modifications to nf-core/cutandrun Pipeline
 
-**Author:** Katharina Hayer (khayer)
-**Co-created with:** GitHub Copilot (Claude Sonnet 4.5)
+**Author:** Katharina E. Hayer (khayer)
+**Co-created with:** GitHub Copilot (Claude Sonnet 4.5) and Claude
+**Last updated:** 2026-12-07
 
-This document tracks custom modifications made to the nf-core/cutandrun pipeline for the Weitzman Lab.
+This document tracks custom modifications made to the nf-core/cutandrun pipeline (base: v3.2.2) for the Weitzman Lab.
+
+## All changes at a glance
+
+Newest first. "On" means the step runs by default. Each row has a section
+below or a file under `docs/`.
+
+| Date | Change | Switch (default) | Details |
+|---|---|---|---|
+| 2026-12-06 | QC page and results page replace the single HTML report | `with_report` (on, needs MultiQC) | [docs/REPORTS.md](docs/REPORTS.md) |
+| 2026-12-06 | Motif table PDFs draw their logos without an SVG converter | part of HOMER motif tables | [below](#motif-table-pdfs-without-an-svg-converter-2026-12-06) |
+| 2026-12-04 | First peak of the count table is no longer dropped by the DESeq2 steps | fix | [below](#first-peak-of-the-count-table-2026-12-04) |
+| 2026-12-04 | Does enrichment over the control antibody change? (`~ antibody * treatment`) | `run_deseq2_enrichment_interaction` (on, with DESeq2 contrasts) | [docs/DESEQ2_ENRICHMENT_INTERACTION.md](docs/DESEQ2_ENRICHMENT_INTERACTION.md) |
+| 2026-12-04 | Lists and genome tracks for bench validation | `run_bench_validation` (on) | [docs/BENCH_VALIDATION.md](docs/BENCH_VALIDATION.md) |
+| 2026-12-04 | Replicate QC: top-peak recovery and signal at one-replicate-only peaks | part of `run_peak_signal_qc` | [docs/PEAK_SIGNAL_REPLICATE_QC.md](docs/PEAK_SIGNAL_REPLICATE_QC.md) |
+| 2026-12-02 | Spike-in QC: mapping quality, cross-mapping, spread within groups | `run_spikein_qc` (on) | [docs/SPIKEIN_QC.md](docs/SPIKEIN_QC.md) |
+| 2026-12-02 | Replicate QC heatmap colour scale fixed | fix | [below](#replicate-qc-on-signal-at-peaks-2026-12-01) |
+| 2026-12-01 | DESeq2: nearest gene filled for every GTF style; unplaced contigs excluded | `deseq2_exclude_contigs` (set) | [below](#deseq2-gene-names-and-excluded-contigs-2026-12-01) |
+| 2026-12-01 | Replicate QC on signal at peaks | `run_peak_signal_qc` (on) | [docs/PEAK_SIGNAL_REPLICATE_QC.md](docs/PEAK_SIGNAL_REPLICATE_QC.md) |
+| 2026-12-01 | Fragment size on host against virus | `run_fragsize_by_genome` (on) | [docs/FRAGSIZE_BY_GENOME.md](docs/FRAGSIZE_BY_GENOME.md) |
+| 2026-12-01 | DESeq2 also run with spike-in size factors | `deseq2_spikein_size_factors` (on in Spikein mode) | [docs/DESEQ2_SPIKEIN.md](docs/DESEQ2_SPIKEIN.md) |
+| 2026-11-30 | HOMER background cap | `homer_background_max_regions` (400000) | [below](#homer-background-cap-2026-11-30) |
+| 2026-11-30 | Repeat check on HOMER peak sets | `run_repeat_overlap` (off) | [docs/REPEAT_CHECK.md](docs/REPEAT_CHECK.md) |
+| 2026 | DESeq2 peak contrasts | `run_deseq2_peak_analysis` (off), `deseq2_contrasts` | [docs/DESEQ2_PEAK_ANALYSIS.md](docs/DESEQ2_PEAK_ANALYSIS.md) |
+| 2026 | Split metagene, PeakSignalProfiler, species composition | see sections | below |
+| 2026-04 | Promoter GC differential binding; genome track snapshots | `run_promoter_gc_diffbind`, `run_pygenometracks_top10` (off) | below |
+| 2026-03-23 | ChIPseeker plots | `run_chipseeker` (off) | below |
+| 2026-03-19 | Peak feature annotation plot (HOMER annotatePeaks) | `run_homer_peak_annotation` (off) | below |
+| 2026-02-06 | HOMER motif analysis; dual normalisation | `run_homer_motifs`, `normalisation_mode_dual` (off) | below |
+| before 2026-02-06 | BigWig minus IgG; merged peaks table; read counts at merged peaks | see sections | below |
+
+**What a default run adds to nf-core/cutandrun now.** With no extra flags the
+fork also writes `04_reporting/spikein_qc/`, `fragment_size_by_genome/`,
+`peak_signal_replicate_qc/`, `for_bench_validation/`, `species_composition/`
+and `report/` (two HTML pages). With `--run_deseq2_peak_analysis` and a
+contrast file, every contrast is run three ways: peak against peak, spike-in
+scaled (Spikein mode), and over the control antibody.
+
+**Limit to keep in mind.** The body of `workflow CUTANDRUN` has about 315 code
+units left under the JVM limit of 65,535 (measured 2026-12-07). New steps go
+into a subworkflow; an edit to `workflows/cutandrun.nf` that adds text can
+break compilation with "String too long".
 
 ## How I use it:
 
@@ -118,7 +160,20 @@ module load Java/17.0.6 && nextflow run main.nf \
 ```
 
 ## Table of Contents
+- [All changes at a glance](#all-changes-at-a-glance)
 - [Homer Motif Analysis](#homer-motif-analysis)
+- [QC page and results page](#qc-page-and-results-page-2026-12-06)
+- [Motif table PDFs without an SVG converter](#motif-table-pdfs-without-an-svg-converter-2026-12-06)
+- [First peak of the count table](#first-peak-of-the-count-table-2026-12-04)
+- [Enrichment over the control antibody](#enrichment-over-the-control-antibody-2026-12-04)
+- [Lists and genome tracks for the bench](#lists-and-genome-tracks-for-the-bench-2026-12-04)
+- [Replicate QC: top-peak recovery and cross-replicate signal](#replicate-qc-top-peak-recovery-and-cross-replicate-signal-2026-12-04)
+- [Spike-in QC](#spike-in-qc-2026-12-02)
+- [DESeq2 gene names and excluded contigs](#deseq2-gene-names-and-excluded-contigs-2026-12-01)
+- [Replicate QC on signal at peaks](#replicate-qc-on-signal-at-peaks-2026-12-01)
+- [Fragment size on host vs virus](#fragment-size-on-host-vs-virus-2026-12-01)
+- [DESeq2 with spike-in size factors](#deseq2-with-spike-in-size-factors-2026-12-01)
+- [HOMER background cap](#homer-background-cap-2026-11-30)
 - [Repeat Check on HOMER Peak Sets](#repeat-check-on-homer-peak-sets)
 - [Dual Normalization Feature](#dual-normalization-feature)
 - [BigWig Subtraction](#bigwig-subtraction)
@@ -236,13 +291,13 @@ Peak Set: merged_peaks
 MOTIF COMPARISON ACROSS GROUPS
 ====================================================================================================
 
-DRB_RI_26 vs PAA_TI_26:
+GROUP_A vs GROUP_B:
   Shared motifs: 8
     - RAD51
     - E2F1
     - TP53
-  Unique to DRB_RI_26: 2
-  Unique to PAA_TI_26: 2
+  Unique to GROUP_A: 2
+  Unique to GROUP_B: 2
 ```
 
 ### Interpreting Results
@@ -320,6 +375,97 @@ This suggests:
 
 ---
 
+## QC page and results page (2026-12-06)
+
+`with_report` (now on by default, needs `run_multiqc`) writes two
+self-contained HTML files into `<outdir>/report/`:
+`cutandrun_qc_report.html` (did the experiment work?) and
+`cutandrun_results_report.html` (what can be taken to the bench?). Both open
+with one verdict per antibody group from the replicate checks. The results
+page shows each comparison three ways at adjusted p-values only, and warns when
+a group did not replicate, when changes appear only under spike-in scaling, or
+when the control-antibody test was skipped or thin. `bin/cutandrun_reports.py`
+uses the Python standard library only and lists what it could not find instead
+of guessing. The step runs last and is never cached. It replaces
+`bin/report_generator/` (Jinja2, packages installed at run time, a raw p-value
+section), which was removed together with three test HTML files in the repo
+root. Full description: [docs/REPORTS.md](docs/REPORTS.md).
+
+## Motif table PDFs without an SVG converter (2026-12-06)
+
+The known and de novo motif PDFs showed "No logo" in every row under
+Singularity, because the task container has neither `cairosvg` nor
+`rsvg-convert`. `bin/create_motif_comparison_tables.py` now draws the logo
+with matplotlib from HOMER's motif matrix (`knownResults/known<N>.motif`,
+`homerResults/motif<N>.motif`) when no converter is available.
+
+## First peak of the count table (2026-12-04)
+
+`read.delim(counts_table, skip = 1)` skipped the commented deepTools header and
+then took the next line, the first peak, as column names. That peak was left
+out of every DESeq2 contrast. Both DESeq2 scripts now pass `header = FALSE`.
+Results were otherwise correct; fold changes on the other peaks move only
+through multiple-testing correction. Contrasts run before this date are one
+peak short.
+
+## Enrichment over the control antibody (2026-12-04)
+
+New step for every DESeq2 contrast (`--run_deseq2_enrichment_interaction`, on).
+It fits `~ antibody + treatment + antibody:treatment` over the target and its
+control antibody in both conditions and reports whether a peak's enrichment
+over its own control changes. Anything that moves target and control together
+(more DNA released by treated cells, different library yield) cancels, and no
+spike-in is needed. It cannot see a change shared by every peak. A contrast
+whose two conditions share one control group is skipped with a
+`*_SKIPPED.txt` note. Technical libraries of one biological replicate are
+summed. Output next to the other DESeq2 files. Full description:
+[docs/DESEQ2_ENRICHMENT_INTERACTION.md](docs/DESEQ2_ENRICHMENT_INTERACTION.md).
+
+## Lists and genome tracks for the bench (2026-12-04)
+
+New default step (`--run_bench_validation`, on) that writes
+`04_reporting/for_bench_validation/`: reproducible peaks per target group, and
+for every contrast the increased and decreased peaks with position, nearest
+gene and location, a per-gene table, genome tracks of the top loci with all
+replicates on one scale, and a README. Each changed peak says whether it is
+significant with median-of-ratios size factors or with spike-in size factors
+only, whether its enrichment over the control antibody also changes
+(`survives_enrichment_test`), a priority and a caution. It selects from
+existing results and runs no new test. Full description:
+[docs/BENCH_VALIDATION.md](docs/BENCH_VALIDATION.md).
+
+## Replicate QC: top-peak recovery and cross-replicate signal (2026-12-04)
+
+`bin/peak_signal_replicate_qc.py` (1.1.2) adds two checks to the replicate QC
+step. Top-peak recovery: the share of one replicate's N strongest peaks that
+the other replicate also calls, with each replicate ranked against its own
+paired control. Cross-replicate signal: signal over control, measured in the
+replicate that did not call the peak, at shared peaks, one-replicate-only
+peaks and background. Outputs `peak_signal_qc.top_peak_recovery.*` and
+`peak_signal_qc.cross_replicate_signal.*`. Sample names with a technical
+replicate suffix (`_T1`) are accepted. Full description:
+[docs/PEAK_SIGNAL_REPLICATE_QC.md](docs/PEAK_SIGNAL_REPLICATE_QC.md).
+
+## Spike-in QC (2026-12-02)
+
+New default step (`--run_spikein_qc`, on) in a subworkflow of its own. Per
+sample it counts spike-in pairs raw, at MAPQ >= `spikein_qc_min_mapq` (10),
+and cross-mapped to the target genome, and reports spike-in pairs per 1,000
+target pairs. Per group it reports the spread between replicates and warns
+above `spikein_qc_max_fold` (2.0). `--spikein_nucleosome_seqs` takes an
+optional table of barcoded nucleosome spike-in sequences to count in the
+reads. It reports only; no scale factor is changed. Output in
+`04_reporting/spikein_qc/`. Full description:
+[docs/SPIKEIN_QC.md](docs/SPIKEIN_QC.md).
+
+## DESeq2 gene names and excluded contigs (2026-12-01)
+
+`nearest_gene` was `NA` for annotations without a `gene_name` attribute. The
+label now falls back through `gene_name`, `gene`, `Name`, `locus_tag`,
+`gene_id`, `ID`. `--deseq2_exclude_contigs` (a regular expression, set by
+default to mitochondrial, EBV, unplaced, random, alt and fix contigs) removes
+peaks on those contigs before testing and writes `<prefix>_excluded_contigs.tsv`.
+
 ## Replicate QC on signal at peaks (2026-12-01)
 
 New default step (`--run_peak_signal_qc`, on): a clustered correlation heatmap
@@ -329,9 +475,11 @@ group's own peaks. Output in `04_reporting/peak_signal_replicate_qc/`. Reads
 existing tables only. Full description:
 [docs/PEAK_SIGNAL_REPLICATE_QC.md](docs/PEAK_SIGNAL_REPLICATE_QC.md).
 
-The body of `workflow CUTANDRUN` now has about 350 code units of headroom
-under the 65535 limit. The next addition should go into a subworkflow or
-replace something inline.
+2026-12-02: the heatmap colour scale is set on the off-diagonal values and the
+diagonal is drawn grey, so replicate differences are visible.
+
+The headroom of `workflow CUTANDRUN` under the 65535 limit is given at the top
+of this file.
 
 ## Fragment size on host vs virus (2026-12-01)
 
@@ -384,7 +532,7 @@ Output: `03_peak_calling/09_homer_motifs/repeat_check/<peak set>/`.
 Files: `bin/repeat_overlap.py`, `modules/local/python/repeat_overlap.nf`,
 `subworkflows/local/repeat_motif_check.nf`, `tests/repeat_overlap/`.
 The call in `workflows/cutandrun.nf` is kept to a few lines because of the
-65535 code unit limit on the workflow body; about 1,000 are left.
+65535 code unit limit on the workflow body.
 
 ## Dual Normalization Feature
 
@@ -900,8 +1048,8 @@ nextflow run main.nf \
   --peakcaller macs2 \
   --genome hg38 \
   --run_promoter_gc_diffbind true \
-  --promoter_gc_group_a RAD51_B02_25 \
-  --promoter_gc_group_b RAD51_DMSO_25 \
+  --promoter_gc_group_a TARGET_TREATED \
+  --promoter_gc_group_b TARGET_UNTREATED \
   --promoter_gc_fdr 0.2 \
   --promoter_gc_log2fc_cutoff 1.0 \
   --promoter_gc_top_n 1000 \
@@ -916,9 +1064,8 @@ Multi-contrast mode (recommended when running many pairwise comparisons):
 ```bash
 # contrasts.tsv
 # groupA groupB
-# ADNP_B02_25 ADNP_DMSO_25
-# RAD51_B02_25 RAD51_DMSO_25
-# RAD51_B02_26 RAD51_DMSO_26
+# TARGET_TREATED TARGET_UNTREATED
+# OTHER_TREATED OTHER_UNTREATED
 
 nextflow run main.nf \
   --input samplesheet.csv \
@@ -1231,16 +1378,17 @@ anywhere above. Listed so the gap is visible; descriptions still to be written.
 
 | Parameter | Default | Where it is used |
 |---|---|---|
-| `--with_report` | `false` | `workflows/cutandrun.nf`, `conf/modules.config` - gates the HTML report below |
 | `--min_frip_overlap` | see config | FRiP calculation |
 | `--normalisation_binsize` | see config | bigWig generation |
 | `--dt_calc_all_matrix` | see config | deepTools all-sample matrix (prints a warning on large cohorts) |
 | `--skip_reporting` | see config | reporting branch |
 
-`--run_deseq2_peak_analysis` and `--deseq2_contrasts` appear only inside the
-copy-paste commands at the top of this file; neither has a section of its own,
-and neither does the peak-density analysis added later. Both are wired in and
-working.
+`--run_deseq2_peak_analysis` and `--deseq2_contrasts` are described in
+[docs/DESEQ2_PEAK_ANALYSIS.md](docs/DESEQ2_PEAK_ANALYSIS.md). The peak-density
+analysis added later still has no section of its own.
+
+`with_report` is declared twice in `nextflow.config` (both `true`); one of the
+two lines can go.
 
 `--run_peak_signal_profile` (no trailing `r`) is accepted as a deliberate
 backwards-compatible alias and is remapped in `main.nf` with a log line; the
@@ -1283,7 +1431,7 @@ All custom modifications have been tested with:
 ## Contact
 
 **Lab:** Weitzman Lab
-**Modified By:** GitHub Copilot (AI Assistant) - Claude Sonnet 4.5
+**Modified By:** Katharina E. Hayer, co-created with GitHub Copilot (Claude Sonnet 4.5) and Claude
 **User:** hayerk
 **Institution:** CHOP
 
@@ -1353,169 +1501,8 @@ Downsampling is applied only to visualization bigWigs and does not affect peak c
 
 ## Comprehensive HTML Report Generation
 
-A Python-based HTML report generator creates a unified summary of all analysis results with PNG-only visualizations for instant web loading.
-
-### Usage
-
-Enable report generation by adding the `--with_report true` flag to your pipeline command:
-
-```bash
-./nextflow run main.nf \
-  --input samplesheet.csv \
-  --outdir results \
-  --with_report true \
-  -profile singularity \
-  -resume
-```
-
-### Parameters
-
-- `--with_report` (default: `false`)
-  - When enabled, generates a comprehensive HTML report after all pipeline tasks complete.
-  - Report is saved to `results/report/CUT_and_RUN_report.html`.
-  - Example: `--with_report true`
-
-### Report Contents
-
-The HTML report includes:
-
-**QC Metrics**
-- FRiP scores (Fragment in Peaks) for all samples
-- Peak counts and reproducibility statistics
-- Fragment length distributions
-- Read quality metrics from FastQC
-
-**Peak Analysis**
-- Consensus peaks and sample overlap
-- ChIPseeker peak annotations by genomic region
-- Peak signal distributions and reproducibility heatmaps
-- IGV session generation for peak visualization
-
-**DESeq2 Results** (when differential analysis is run)
-- Volcano plots showing fold-change vs. p-value
-- MA plots showing average expression vs. fold-change
-- Gene annotations with nearest peak distances
-- Significant peak tables with gene names and genomic coordinates
-- All plots in PNG format (50-60x smaller than PDFs, instant loading)
-
-**HTML Report Features**
-- **Purple gradient theme** with Bootstrap 5 responsive design
-- **PNG-only images** for optimal web performance
-- **Interactive navigation** with direct links between sections
-- **Sortable tables** with gene names, p-values, and fold-changes
-- **Standalone HTML** (no external dependencies required for viewing)
-
-### Output Files
-
-```
-results/report/
-├── CUT_and_RUN_report.html           # Main HTML report (standalone)
-├── report/
-│   ├── images/                        # All PNG image files
-│   │   ├── volcano_plot.png
-│   │   ├── ma_plot.png
-│   │   ├── chipseeker_*.png
-│   │   └── ...
-│   └── data/                          # TSV/CSV data tables
-│       ├── peak_annotations.tsv
-│       ├── deseq2_results.tsv
-│       └── ...
-```
-
-### Viewing the Report
-
-1. Open `results/report/CUT_and_RUN_report.html` in any web browser
-2. Navigate sections using the purple navbar at the top
-3. Expand collapsible sections to explore detailed per-replicate quality metrics
-4. Explore plots, tables, and annotations using interactive elements
-5. Download individual files or export tables as needed
-
-### Report Sections (Tier 3 Enhanced)
-
-**QC Metrics** (expanded with new visualizations):
-- **FRiP Scores** - Fragment in Peaks for each sample
-- **Peak Feature GC Content** - GC% distribution across replicates and conditions (NEW)
-  - Boxplot and violin plot variants
-  - Identifies potential quality issues if GC% varies significantly
-- **ChIP Coverage Comparison** - Normalized read coverage at peaks (NEW)
-  - Overall comparison and condition-averaged views
-  - Helps spot samples with poor ChIP efficiency or aberrant normalization
-- **Per-Replicate Quality Control** - Detailed breakdown of individual replicates (NEW)
-  - Collapsible accordion organized by condition
-  - Shows ChIPseeker annotation, coverage, and TSS distance plots for each replicate
-  - Essential for identifying problematic replicates before final analysis
-
-**Peak Analysis**:
-- Consensus peaks and sample overlap
-- ChIPseeker peak annotations by genomic region
-- Peak signal distributions and reproducibility heatmaps
-- IGV session generation for peak visualization
-
-**Peak Annotations**:
-- HOMER motif discovery results
-- ChIPseeker annotation tables and visualizations
-- **ChIPseeker Per-Replicate Analysis** - Detailed view of each replicate (NEW, collapsible)
-  - Annotation pie charts, bar charts, upset plots
-  - Coverage and TSS distance distributions
-  - Quality assessment tool for identifying failing replicates
-- **ChIPseeker Alternative Comparison Plots** - Additional perspectives (NEW)
-  - Slim versions for simplified views
-  - Condition-grouped annotations
-  - Condition-specific pie charts for different analysis angles
-
-**DESeq2 Results** (when differential analysis is run):
-- Volcano plots showing fold-change vs. p-value (PNG format)
-- MA plots showing average expression vs. fold-change (PNG format)
-- Gene annotations with nearest peak distances
-- Significant peak tables with gene names and genomic coordinates
-
-**Genome Browser Views**:
-- Top 10 peak regions by feature type (PyGenomeTracks)
-- Organized by condition and feature (promoter, TES, UTR, exon, intron, intergenic)
-
-### Performance Notes
-
-- PNG format reduces image file sizes from ~500KB (PDF vectors) to ~10KB (rasterized PNG)
-- Report generation typically completes in 30-60 seconds after pipeline finishes
-- Total report including images typically <20 MB with Tier 3 enhancements
-- Compatible with all modern browsers (Chrome, Firefox, Safari, Edge)
-- Collapsible sections reduce initial page load time while keeping all data accessible
-
-### Implementation Details
-
-**Architecture**:
-- **Python 3.10** with Jinja2 templating engine
-- **Data discovery** scans all pipeline results directories for 290+ available PNG visualizations
-- **Image optimization** prioritizes PNG format and automatically selects available visualizations
-- **Responsive design** adapts to desktop, tablet, and mobile viewing
-- **Interactive components** with Bootstrap 5 collapse/accordion for organized display of large datasets
-
-**Tier 3 Enhancements**:
-- **GC Content Analysis** (4 PNGs): Sample and condition-level GC% metrics
-- **Coverage Comparison** (2 PNGs): Normalized read distribution validation
-- **Per-Replicate QC** (42 PNGs): Individual replicate quality assessment in collapsible accordion
-- **Alternative Comparisons** (5 PNGs): Multiple perspectives on peak annotations
-- **Smart Grouping**: Per-replicate plots automatically organized by condition and replicate ID
-- **Total visualizations**: ~100-150 PNG images discovered and included from 291 available
-
-### Advanced Features
-
-**Accordion Sections**:
-- Per-replicate ChIPseeker plots collapsible by condition
-- Reduces visual clutter while keeping comprehensive data accessible
-- Single-click expansion to compare individual replicates
-
-**Automatic Artifact Discovery**:
-- Generator automatically detects and includes new visualization types
-- Scales dynamically with pipeline output (works with 1 or 20+ replicates)
-- Falls back gracefully if specific analysis modules are not run
-
-**Quality Assessment Workflow**:
-1. Start with high-level QC metrics (FRiP, GC content, coverage)
-2. Drill down to condition-level summaries via ChIPseeker comparison
-3. Expand per-replicate accordion to identify problematic samples
-4. Review individual replicate GC distributions and coverage profiles
-5. Cross-reference with PyGenomeTracks for genomic context
-
-
-
+Replaced on 2026-12-06 by two pages, a QC page and a results page. See
+[QC page and results page](#qc-page-and-results-page-2026-12-06) above and
+[docs/REPORTS.md](docs/REPORTS.md). The Jinja2 generator described here before
+(`bin/report_generator/`, output `report/CUT_and_RUN_report.html`) no longer
+exists.
