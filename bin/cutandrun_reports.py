@@ -2,8 +2,8 @@
 # =============================================================================
 # cutandrun_reports.py
 # Authors: Katharina E. Hayer, co-created with Claude
-# Version: 1.0.0
-# Date:    2026-12-06
+# Version: 1.0.1
+# Date:    2026-12-07
 #
 # Writes two self-contained HTML pages from a finished results folder:
 #
@@ -36,7 +36,7 @@ import os
 import re
 import sys
 
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 PURPLE = "#7A3E9D"
 GREEN = "#2E8B57"
 GREY = "#8A8A8A"
@@ -107,13 +107,23 @@ def read_table(path, delimiter="\t"):
 class Run(object):
     """The results folder, with a record of what was and was not found."""
 
-    def __init__(self, root):
+    MQC = "04_reporting/multiqc/multiqc_data/"
+
+    def __init__(self, root, mqc=None):
         self.root = os.path.abspath(root)
+        self.mqc = os.path.abspath(mqc) if mqc and os.path.isdir(mqc) else None
         self.missing = []
+
+    def _glob(self, pat):
+        # MultiQC tables come from the staged copy when one is given: the
+        # published copy may still be being written when this runs (1.0.1).
+        if self.mqc and pat.startswith(self.MQC):
+            return glob.glob(os.path.join(self.mqc, pat[len(self.MQC):]), recursive=True)
+        return glob.glob(os.path.join(self.root, pat), recursive=True)
 
     def one(self, *patterns, what=None):
         for pat in patterns:
-            hits = sorted(glob.glob(os.path.join(self.root, pat), recursive=True))
+            hits = sorted(self._glob(pat))
             hits = [h for h in hits if os.path.getsize(h) > 0]
             if hits:
                 return hits[0]
@@ -122,7 +132,7 @@ class Run(object):
         return None
 
     def many(self, pattern):
-        return sorted(h for h in glob.glob(os.path.join(self.root, pattern), recursive=True) if os.path.getsize(h) > 0)
+        return sorted(h for h in self._glob(pattern) if os.path.getsize(h) > 0)
 
     def rel(self, path):
         return os.path.relpath(path, self.root)
@@ -712,6 +722,8 @@ def main():
     ap = argparse.ArgumentParser(description="QC and results HTML pages for a finished CUT&RUN run.")
     ap.add_argument("--results", required=True, help="the pipeline's output folder")
     ap.add_argument("--outdir", default=".")
+    ap.add_argument("--multiqc-data", default=None,
+                    help="MultiQC data folder to read instead of <results>/04_reporting/multiqc/multiqc_data")
     ap.add_argument("--padj", type=float, default=0.05)
     ap.add_argument("--good-top100", type=int, default=50, help="percent of top-100 peaks recovered for a reproducible core")
     ap.add_argument("--weak-top100", type=int, default=20)
@@ -726,7 +738,7 @@ def main():
         sys.exit("ERROR: not a folder: " + a.results)
     os.makedirs(a.outdir, exist_ok=True)
     for name, build in (("cutandrun_qc_report.html", qc_report), ("cutandrun_results_report.html", results_report)):
-        run = Run(a.results)
+        run = Run(a.results, a.multiqc_data)
         verdicts = group_verdicts(run, a)
         text = build(run, a, verdicts)
         with open(os.path.join(a.outdir, name), "w") as fh:

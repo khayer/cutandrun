@@ -1692,7 +1692,7 @@ workflow CUTANDRUN {
             ch_linear_duplication_mqc.collect{it[1]}.ifEmpty([])
         )
         multiqc_report = MULTIQC.out.report.toList()
-        if(params.with_report) { REPORT ( ch_software_versions.mix(MULTIQC.out.report).collect().map { params.outdir } ) }
+        if(params.with_report) { REPORT ( ch_software_versions.collect().map { params.outdir }, MULTIQC.out.data ) }
     }
 }
 

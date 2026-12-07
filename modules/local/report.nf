@@ -1,7 +1,7 @@
 /*
  * Module: REPORT
  * Authors: Katharina E. Hayer, co-created with Claude
- * Version: 2.0.0  |  Date: 2026-12-06
+ * Version: 2.0.1  |  Date: 2026-12-07
  *
  * Writes two self-contained HTML pages into <outdir>/report:
  *   cutandrun_qc_report.html       did the experiment work?
@@ -26,6 +26,7 @@ process REPORT {
 
     input:
     val outdir
+    path multiqc_data   // staged, not read from the published folder: publishing may still be running
 
     output:
     path "cutandrun_qc_report.html"     , emit: qc
@@ -41,6 +42,7 @@ process REPORT {
     """
     python ${workflow.projectDir}/bin/cutandrun_reports.py \\
         --results "${results}" \\
+        --multiqc-data ${multiqc_data} \\
         --outdir . \\
         ${args}
 
