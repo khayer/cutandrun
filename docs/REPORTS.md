@@ -41,12 +41,14 @@ reproducible peaks per group (count, strongest 25, location); for every
 comparison the number of changed peaks three ways (peak against peak, spike-in
 scaled, over the control antibody) at adjusted p-values, the three MA plots,
 the increased and decreased lists with the "holds over control" column, genome
-tracks for the first six loci, nearest genes; known motifs with logos; a file
-map.
+tracks for the first six loci, nearest genes; whole-genome tracks for each viral
+contig (docs/VIRAL_GENOME_TRACKS.md); known and de novo motifs with logos, the
+de novo ones with a weak / ok mark (p above 1e-12 or in fewer than 5% of peaks
+is weak; `--denovo-weak-p`, `--denovo-min-pct`); a file map.
 
 Left out on purpose: lists and plots at raw p-values, all-called-peak counts
 as headline numbers, the promoter GC and "top 1000" sections of the earlier
-report, de novo motifs (linked), heatmaps over all genes (linked).
+report, heatmaps over all genes (linked).
 
 A comparison gets a warning box when one of its groups is not a reproducible
 core, when changes appear only under spike-in scaling and point one way, when

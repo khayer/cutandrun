@@ -2,7 +2,7 @@
 # =============================================================================
 # cutandrun_reports.py
 # Authors: Katharina E. Hayer, co-created with Claude
-# Version: 1.0.1
+# Version: 1.1.0
 # Date:    2026-12-07
 #
 # Writes two self-contained HTML pages from a finished results folder:
@@ -36,7 +36,7 @@ import os
 import re
 import sys
 
-VERSION = "1.0.1"
+VERSION = "1.1.0"
 PURPLE = "#7A3E9D"
 GREEN = "#2E8B57"
 GREY = "#8A8A8A"
@@ -553,6 +553,40 @@ def count_sig(path, padj):
     return n, up, down
 
 
+def denovo_table(d, a):
+    """Top de novo motifs from homerResults/motif<N>.motif (header line carries the statistics)."""
+    rows = []
+    for i in range(1, a.top_motifs + 1):
+        mf = os.path.join(d, "homerResults", "motif%d.motif" % i)
+        if not os.path.isfile(mf):
+            break
+        with open(mf) as fh:
+            f = fh.readline().rstrip("\n").lstrip(">").split("\t")
+        if len(f) < 6:
+            continue
+        best, score = "", ""
+        m = re.search(r"BestGuess:(.*)\(([0-9.]+)\)\s*$", f[1])
+        if m:
+            best, score = m.group(1).split("/")[0], m.group(2)
+        st = dict(kv.split(":", 1) for kv in f[5].split(",") if ":" in kv)
+        tm = re.search(r"\(([0-9.]+)%\)", st.get("T", ""))
+        bm = re.search(r"\(([0-9.]+)%\)", st.get("B", ""))
+        pv = st.get("P", "NA")
+        try:
+            weak = float(pv) > a.denovo_weak_p or (tm and float(tm.group(1)) < a.denovo_min_pct)
+        except ValueError:
+            weak = True
+        rows.append(dict(rank=i, cons=f[0], logo=motif_logo(mf), best=best, score=score, p=pv,
+                         t=(tm.group(1) + "%") if tm else "NA", b=(bm.group(1) + "%") if bm else "NA",
+                         flag=tag("warn", "weak") if weak else tag("good", "ok")))
+    if not rows:
+        return '<p class="sub">No de novo motif files were found for this group.</p>'
+    return "<h3 style=\"font-size:17px;margin-top:14px\">De novo motifs</h3>" + table(
+        rows, [("rank", "Rank"), ("logo", "Logo"), ("flag", "Strength"), ("p", "p"), ("t", "Peaks with motif"),
+               ("b", "Background with motif"), ("best", "Best match"), ("score", "Similarity"), ("cons", "Consensus")],
+        numeric=("rank", "score", "p", "t", "b"), raw=("logo", "flag"))
+
+
 def results_report(run, a, verdicts):
     sec = [("verdict", "Which groups can be read", verdict_block(verdicts, a, True) + HOW_TO_READ)]
     bench = "04_reporting/for_bench_validation"
@@ -675,6 +709,38 @@ def results_report(run, a, verdicts):
                                   numeric=("n_peaks", "best_priority", "largest_log2fc"), limit=a.top_rows), esc(run.rel(gp)))
     sec.append(("contrasts", "Changes between conditions", body or "<p>No comparison was run.</p>"))
 
+    # ---- viral genomes ------------------------------------------------------------------
+    vdir = "04_reporting/viral_genome_tracks"
+    body = ""
+    tables = run.many(vdir + "/*.binned_signal.tsv")
+    for tp in tables:
+        contig = os.path.basename(tp).replace(".binned_signal.tsv", "")
+        pngs = run.many("%s/%s.*.png" % (vdir, contig))
+        if not pngs:
+            continue
+        body += "<h3>%s</h3>" % esc(contig)
+        for i, pth in enumerate(pngs):
+            g = os.path.basename(pth)[len(contig) + 1:-4]
+            v = verdicts.get(g)
+            body += "<details %s><summary>%s %s</summary>%s</details>" % (
+                "open" if i == 0 else "", esc(g), tag(v["kind"], v["word"]) if v else "",
+                img(pth, "%s and its control antibody across %s." % (g, contig), run))
+        body += "<p class=\"sub\">All groups as PDF: <code>%s/%s.tracks.pdf</code>. Plotted values: <code>%s</code></p>" % (
+            esc(vdir), esc(contig), esc(run.rel(tp)))
+    if body:
+        body = ('<p>Signal across each whole viral genome, from the pipeline\'s bigWig files; the line under each '
+                "figure title says how they were scaled. Purple rows are the target antibody, grey rows its control "
+                "antibody.</p>"
+                '<div class="box"><b>Reading these tracks</b><ul>'
+                "<li>All rows of one figure share one y axis. Scales differ between figures.</li>"
+                "<li>Where the control antibody follows the target along the genome, the signal reflects how much "
+                "viral DNA is present or accessible, not where the antibody binds.</li>"
+                "<li>A difference in height between two conditions can come from a different amount of viral DNA. "
+                "The tracks alone cannot separate that from a difference in binding.</li></ul></div>") + body
+        sec.append(("viral", "Viral genome", body))
+    elif not tables:
+        run.missing.append(("Whole-genome viral tracks", vdir + "/*.binned_signal.tsv"))
+
     # ---- motifs ------------------------------------------------------------------------
     body = ""
     mdirs = [d for d in run.many("03_peak_calling/09_homer_motifs/consensus_peaks/*") if os.path.isdir(d)]
@@ -696,16 +762,27 @@ def results_report(run, a, verdicts):
         g = re.sub(r"_motifs$", "", os.path.basename(d))
         v = verdicts.get(g)
         body += "<h3>%s %s</h3>" % (esc(g), tag(v["kind"], v["word"]) if v else "")
+        body += "<h3 style=\"font-size:17px;margin-top:6px\">Known motifs</h3>"
         body += table(rows, [("rank", "Rank"), ("name", "Known motif"), ("logo", "Logo"), ("p", "p"), ("q", "q (Benjamini)"),
                              ("t", "Peaks with motif"), ("b", "Background with motif")],
                       numeric=("rank", "p", "q", "t", "b"), raw=("logo",))
-        body += "<p class=\"sub\">Full HOMER output, including de novo motifs: <code>%s</code></p>" % esc(run.rel(d))
+        body += denovo_table(d, a)
+        body += "<p class=\"sub\">Full HOMER output: <code>%s</code></p>" % esc(run.rel(d))
     if body:
-        body = ('<p>Known motifs enriched in each group\'s consensus peaks. Motifs are computed on all consensus peaks, '
-                "not only the reproducible ones, so read them with the verdict beside the group name.</p>") + body
+        body = ('<p>Known and de novo motifs enriched in each group\'s consensus peaks. Motifs are computed on all '
+                "consensus peaks, not only the reproducible ones, so read them with the verdict beside the group "
+                "name.</p>"
+                '<div class="box"><b>De novo motifs need more caution than known ones.</b> HOMER searches for any '
+                "enriched pattern, so it always returns something. Rule of thumb used here: a de novo motif with "
+                "p above %g is marked weak, and so is one found in fewer than %g%% of the peaks. A simple repeat "
+                "(for example GAGAGAGA) or a motif that disappears in the repeat check "
+                "(<code>09_homer_motifs/repeat_check/</code>) is usually not a binding site. \"Best match\" is the "
+                "known motif most similar to the pattern, with HOMER's similarity score; it is a guess at identity, "
+                "not a finding.</div>" % (a.denovo_weak_p, a.denovo_min_pct)) + body
     sec.append(("motifs", "Motifs", body or "<p>No motif results were found.</p>"))
 
     files = [("Reproducible peaks, change lists, tracks, README", bench + "/"),
+             ("Whole-genome viral tracks", "04_reporting/viral_genome_tracks/"),
              ("IGV session (load <code>all_regions.bed</code> from the folder above into it)", "04_reporting/igv/"),
              ("Signal tracks (bigWig)", "03_peak_calling/03_bed_to_bigwig/"),
              ("Called peaks per sample", "03_peak_calling/04_called_peaks/"),
@@ -732,6 +809,8 @@ def main():
     ap.add_argument("--top-rows", type=int, default=25)
     ap.add_argument("--top-motifs", type=int, default=5)
     ap.add_argument("--track-pages", type=int, default=6)
+    ap.add_argument("--denovo-weak-p", type=float, default=1e-12, help="de novo motifs with p above this are marked weak")
+    ap.add_argument("--denovo-min-pct", type=float, default=5.0, help="... and those in fewer than this percent of peaks")
     ap.add_argument("--version", action="version", version=VERSION)
     a = ap.parse_args()
     if not os.path.isdir(a.results):

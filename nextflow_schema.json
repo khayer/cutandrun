@@ -1043,6 +1043,12 @@
                     "default": 10,
                     "description": "Peaks with fewer control-antibody reads than this across all control libraries are flagged; the test has little power there."
                 },
+                "run_viral_genome_tracks": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Whole-genome signal tracks for the viral contigs (species_composition_viral): one figure per target group with its control antibody and the genes.",
+                    "help_text": "Output in 04_reporting/viral_genome_tracks. Runs with run_bench_validation. Uses the pipeline's bigWig files, so the tracks carry the run's normalisation. See docs/VIRAL_GENOME_TRACKS.md."
+                },
                 "run_bench_validation": {
                     "type": "boolean",
                     "default": true,

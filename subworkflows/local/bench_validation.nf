@@ -10,6 +10,7 @@
  */
 
 include { BENCH_VALIDATION } from "../../modules/local/python/bench_validation"
+include { VIRAL_GENOME_TRACKS } from "../../modules/local/python/viral_genome_tracks"
 
 workflow BENCH_VALIDATION_LISTS {
     take:
@@ -32,7 +33,11 @@ workflow BENCH_VALIDATION_LISTS {
         ch_bigwigs
     )
 
+    // 2026-12-07: whole-genome tracks for the viral contigs. Called here because it
+    // needs the same inputs and the main workflow body has no room for another call.
+    VIRAL_GENOME_TRACKS ( file(params.input), gtf, ch_bigwigs )
+
     emit:
     folder   = BENCH_VALIDATION.out.folder
-    versions = BENCH_VALIDATION.out.versions
+    versions = BENCH_VALIDATION.out.versions.mix(VIRAL_GENOME_TRACKS.out.versions)
 }
