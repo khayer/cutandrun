@@ -42,7 +42,8 @@ comparison the number of changed peaks three ways (peak against peak, spike-in
 scaled, over the control antibody) at adjusted p-values, the three MA plots,
 the increased and decreased lists with the "holds over control" column, genome
 tracks for the first six loci, nearest genes; whole-genome tracks for each viral
-contig (docs/VIRAL_GENOME_TRACKS.md); known and de novo motifs with logos, the
+contig (docs/VIRAL_GENOME_TRACKS.md); signal across exon-intron junctions
+(docs/SPLICE_SITE_PROFILE.md); known and de novo motifs with logos, the
 de novo ones with a weak / ok mark (p above 1e-12 or in fewer than 5% of peaks
 is weak; `--denovo-weak-p`, `--denovo-min-pct`); a file map.
 

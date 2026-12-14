@@ -1043,6 +1043,19 @@
                     "default": 10,
                     "description": "Peaks with fewer control-antibody reads than this across all control libraries are flagged; the test has little power there."
                 },
+                "run_splice_site_profile": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Average signal per base across the exon-intron junctions of internal exons (3' and 5' splice site), one figure per target group with its paired control subtracted.",
+                    "help_text": "Output in 04_reporting/splice_site_profile. Runs with run_bench_validation. Layout after Figure 1D of Glaich et al., Nucleic Acids Res 2019. See docs/SPLICE_SITE_PROFILE.md."
+                },
+                "splice_profile_intron_bp": { "type": "integer", "default": 500, "description": "Intron shown at each splice site, in bp." },
+                "splice_profile_exon_bp": { "type": "integer", "default": 75, "description": "Exon shown at each splice site, in bp; also the shortest exon used." },
+                "splice_profile_biotype": { "type": "string", "default": "protein_coding", "description": "Gene biotype whose exons are used; empty for all." },
+                "splice_profile_smooth": { "type": "integer", "default": 1, "description": "Running mean over this many bp; 1 = none." },
+                "splice_profile_max_exons": { "type": "integer", "default": 0, "description": "Random subsample of internal exons to shorten the run; 0 = all." },
+                "splice_profile_reference": { "type": "string", "description": "A group of the run (for example a histone H3 group) or a bigWig file, drawn as a second row under each target." },
+                "splice_profile_exclude_contigs": { "type": "string", "description": "Regular expression of contigs to leave out. Default: deseq2_exclude_contigs plus the viral contigs." },
                 "run_viral_genome_tracks": {
                     "type": "boolean",
                     "default": true,

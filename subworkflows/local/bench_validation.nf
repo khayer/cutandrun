@@ -11,6 +11,7 @@
 
 include { BENCH_VALIDATION } from "../../modules/local/python/bench_validation"
 include { VIRAL_GENOME_TRACKS } from "../../modules/local/python/viral_genome_tracks"
+include { SPLICE_SITE_PROFILE } from "../../modules/local/python/splice_site_profile"
 
 workflow BENCH_VALIDATION_LISTS {
     take:
@@ -37,7 +38,13 @@ workflow BENCH_VALIDATION_LISTS {
     // needs the same inputs and the main workflow body has no room for another call.
     VIRAL_GENOME_TRACKS ( file(params.input), gtf, ch_bigwigs )
 
+    // 2026-12-14: signal across exon-intron junctions of internal exons. Same inputs,
+    // and the main workflow body has no room for another call.
+    splice_reference_is_file = params.splice_profile_reference && file(params.splice_profile_reference).exists() ? true : false
+    splice_reference_bw = splice_reference_is_file ? file(params.splice_profile_reference) : file("${projectDir}/assets/NO_FILE")
+    SPLICE_SITE_PROFILE ( file(params.input), gtf, ch_bigwigs, splice_reference_is_file, splice_reference_bw )
+
     emit:
     folder   = BENCH_VALIDATION.out.folder
-    versions = BENCH_VALIDATION.out.versions.mix(VIRAL_GENOME_TRACKS.out.versions)
+    versions = BENCH_VALIDATION.out.versions.mix(VIRAL_GENOME_TRACKS.out.versions, SPLICE_SITE_PROFILE.out.versions)
 }

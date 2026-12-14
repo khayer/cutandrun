@@ -2,8 +2,8 @@
 # =============================================================================
 # cutandrun_reports.py
 # Authors: Katharina E. Hayer, co-created with Claude
-# Version: 1.1.0
-# Date:    2026-12-07
+# Version: 1.2.0
+# Date:    2026-12-14
 #
 # Writes two self-contained HTML pages from a finished results folder:
 #
@@ -36,7 +36,7 @@ import os
 import re
 import sys
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 PURPLE = "#7A3E9D"
 GREEN = "#2E8B57"
 GREY = "#8A8A8A"
@@ -741,6 +741,32 @@ def results_report(run, a, verdicts):
     elif not tables:
         run.missing.append(("Whole-genome viral tracks", vdir + "/*.binned_signal.tsv"))
 
+    # ---- splice sites -------------------------------------------------------------------
+    sdir = "04_reporting/splice_site_profile"
+    pngs = run.many(sdir + "/*.splice_site_profile.png")
+    if pngs:
+        body = ('<p>Average signal per base across the exon-intron junctions of internal host exons: the intron before '
+                "the 3' splice site into the exon, and the exon into the intron after the 5' splice site. Each target "
+                "replicate has its paired control subtracted. Layout after Figure 1D of Glaich et al., Nucleic Acids "
+                "Res 2019.</p>"
+                '<div class="box"><b>Reading these profiles</b><ul>'
+                "<li>Thin lines are the replicates. A feature that only one replicate shows should not be read.</li>"
+                "<li>Exons carry more nucleosomes and more GC than introns, so many chromatin signals rise over exons. "
+                "A rise that follows a histone reference is nucleosome occupancy, not binding at the junction.</li>"
+                "<li>Every internal exon is averaged; none was selected for carrying signal.</li>"
+                "<li>The y axis is a difference of scaled signal, so its size depends on how the libraries were "
+                "scaled. Compare shapes, and compare heights only within one figure.</li></ul></div>")
+        for i, pth in enumerate(pngs):
+            g = os.path.basename(pth).replace(".splice_site_profile.png", "")
+            v = verdicts.get(g)
+            body += "<details %s><summary>%s %s</summary>%s</details>" % (
+                "open" if i == 0 else "", esc(g), tag(v["kind"], v["word"]) if v else "",
+                img(pth, "%s across exon-intron junctions." % g, run))
+        body += "<p class=\"sub\">Values per position: <code>%s/splice_site_profile.tsv</code>. Exons used: <code>%s/internal_exons.bed</code></p>" % (esc(sdir), esc(sdir))
+        sec.append(("splice", "Splice sites", body))
+    else:
+        run.missing.append(("Signal at splice sites", sdir + "/*.splice_site_profile.png"))
+
     # ---- motifs ------------------------------------------------------------------------
     body = ""
     mdirs = [d for d in run.many("03_peak_calling/09_homer_motifs/consensus_peaks/*") if os.path.isdir(d)]
@@ -783,6 +809,7 @@ def results_report(run, a, verdicts):
 
     files = [("Reproducible peaks, change lists, tracks, README", bench + "/"),
              ("Whole-genome viral tracks", "04_reporting/viral_genome_tracks/"),
+             ("Signal at splice sites", "04_reporting/splice_site_profile/"),
              ("IGV session (load <code>all_regions.bed</code> from the folder above into it)", "04_reporting/igv/"),
              ("Signal tracks (bigWig)", "03_peak_calling/03_bed_to_bigwig/"),
              ("Called peaks per sample", "03_peak_calling/04_called_peaks/"),

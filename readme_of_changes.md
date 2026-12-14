@@ -2,7 +2,7 @@
 
 **Author:** Katharina E. Hayer (khayer)
 **Co-created with:** GitHub Copilot (Claude Sonnet 4.5) and Claude
-**Last updated:** 2026-12-07
+**Last updated:** 2026-12-14
 
 This document tracks custom modifications made to the nf-core/cutandrun pipeline (base: v3.2.2) for the Weitzman Lab.
 
@@ -13,6 +13,7 @@ below or a file under `docs/`.
 
 | Date | Change | Switch (default) | Details |
 |---|---|---|---|
+| 2026-12-14 | Signal across exon-intron junctions of internal exons (after Glaich et al. 2019, Fig. 1D); shown in the results page | `run_splice_site_profile` (on, with `run_bench_validation`) | [docs/SPLICE_SITE_PROFILE.md](docs/SPLICE_SITE_PROFILE.md) |
 | 2026-12-07 | Whole-genome tracks for the viral contigs; viral tracks and de novo motifs in the results page | `run_viral_genome_tracks` (on, with `run_bench_validation`) | [docs/VIRAL_GENOME_TRACKS.md](docs/VIRAL_GENOME_TRACKS.md) |
 | 2026-12-07 | Report reads MultiQC tables from the staged folder (fixes items missing on resumed runs) | fix | [docs/REPORTS.md](docs/REPORTS.md) |
 | 2026-12-06 | QC page and results page replace the single HTML report | `with_report` (on, needs MultiQC) | [docs/REPORTS.md](docs/REPORTS.md) |
@@ -164,6 +165,7 @@ module load Java/17.0.6 && nextflow run main.nf \
 ## Table of Contents
 - [All changes at a glance](#all-changes-at-a-glance)
 - [Homer Motif Analysis](#homer-motif-analysis)
+- [Signal at splice sites](#signal-at-splice-sites-2026-12-14)
 - [Whole-genome viral tracks](#whole-genome-viral-tracks-2026-12-07)
 - [QC page and results page](#qc-page-and-results-page-2026-12-06)
 - [Motif table PDFs without an SVG converter](#motif-table-pdfs-without-an-svg-converter-2026-12-06)
@@ -377,6 +379,20 @@ This suggests:
 - E2F1 co-factor binding is also enriched (interesting biological insight)
 
 ---
+
+## Signal at splice sites (2026-12-14)
+
+New default step (`--run_splice_site_profile`, on; runs inside the bench
+validation subworkflow) that writes `04_reporting/splice_site_profile/`. For
+every target group it plots the average signal per base from 500 bp of intron
+into 75 bp of exon at the 3' splice site and at the 5' splice site of internal
+host exons, each replicate minus its paired control, replicates as thin lines.
+The layout follows Figure 1D of Glaich et al., Nucleic Acids Res 2019
+(doi:10.1093/nar/gkz338). Unlike that panel, every internal exon is averaged
+and none is selected for carrying signal, and the optional reference
+(`--splice_profile_reference`, for example an H3 group) is a separate row and
+not a second y axis. The results page embeds the figures. Full description:
+[docs/SPLICE_SITE_PROFILE.md](docs/SPLICE_SITE_PROFILE.md).
 
 ## Whole-genome viral tracks (2026-12-07)
 
