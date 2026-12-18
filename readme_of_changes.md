@@ -2,7 +2,7 @@
 
 **Author:** Katharina E. Hayer (khayer)
 **Co-created with:** GitHub Copilot (Claude Sonnet 4.5) and Claude
-**Last updated:** 2026-12-17
+**Last updated:** 2026-12-18
 
 This document tracks custom modifications made to the nf-core/cutandrun pipeline (base: v3.2.2) for the Weitzman Lab.
 
@@ -403,6 +403,15 @@ of that contig. The host profile is unchanged. With tens of sites and
 overlapping windows these curves are a description, not a test.
 
 ## Fragment size by class (2026-12-17)
+
+2026-12-18 fix: the module passed `params.species_composition_host` (for
+example `human`) as the host genome label, but `FRAGSIZE_BY_GENOME_COUNT`
+writes the literal `host` in the genome column, so the step stopped the run
+with "no genome called 'human' in the tables". It now passes `host`.
+`fragsize_classes.py` 1.0.1 also falls back to `host` with a note, and a run
+with no host genome at all now writes the composition table and says why there
+is no index instead of aborting: this step must not stop a pipeline that has
+already done the expensive work.
 
 `PLOT_FRAGSIZE_BY_GENOME` 1.1.0 also runs `fragsize_classes.py` on the
 per-sample tables it already reads, so this costs no second pass over the BAMs.

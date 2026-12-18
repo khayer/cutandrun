@@ -1,7 +1,7 @@
 /*
  * Module: PLOT_FRAGSIZE_BY_GENOME
  * Authors: Katharina E. Hayer, co-created with Claude
- * Version: 1.1.0  |  Date: 2026-12-17
+ * Version: 1.1.1  |  Date: 2026-12-18
  *
  * One figure over all samples: fragment-length distribution on host and on
  * each viral contig, a panel per sample group, a line per replicate. Also the
@@ -13,6 +13,11 @@
  *
  * The figure is optional: with no viral contig, or too few fragments, the
  * script writes the tables and says why there is no plot.
+ *
+ * The host label passed to fragsize_classes.py is the literal 'host', NOT
+ * params.species_composition_host: FRAGSIZE_BY_GENOME_COUNT writes 'host' in
+ * the genome column for every contig matching the host regex, and the viral
+ * contigs keep their own names.
  *
  * 1.1.0 also runs fragsize_classes.py on the same per-sample tables, which
  * costs no second pass over the BAMs: the share of each genome's fragments in
@@ -62,7 +67,7 @@ process PLOT_FRAGSIZE_BY_GENOME {
         --samplesheet ${samplesheet} \\
         --classes "${params.fragsize_classes}" \\
         --index-key ${params.fragsize_index_key} \\
-        --host-label "${params.species_composition_host}" \\
+        --host-label host \\
         --min-fragments ${params.fragsize_min_fragments} \\
         --outdir . ${args2}
     if [ -f README.txt ]; then mv README.txt fragsize_classes_README.txt; fi

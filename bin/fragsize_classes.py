@@ -2,8 +2,8 @@
 # =============================================================================
 # fragsize_classes.py
 # Authors: Katharina E. Hayer, co-created with Claude
-# Version: 1.0.0
-# Date:    2026-12-17
+# Version: 1.0.1
+# Date:    2026-12-18
 #
 # Fragment-size CLASSES per genome, and how much of each class a library
 # carries on the virus relative to its own control.
@@ -48,7 +48,7 @@ import os
 import re
 import sys
 
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 MIN_FONT = 12
 INK = "#1A1A1A"
 MUTED = "#555555"
@@ -279,13 +279,35 @@ def draw(path, comp, idx, classes, genomes, host, groups, a):
     return True
 
 
+def write_readme(a, notes, host, viral, drawn, fig_attempted=True):
+    with open(os.path.join(a.outdir, "README.txt"), "w") as fh:
+        fh.write("Fragment size by class\nfragsize_classes.py %s, %s\n\n" % (VERSION, a.credit))
+        fh.write("Classes (bp): %s. Duplicates: %s.\n" % (a.classes, a.dups))
+        fh.write("Host genome: %s. Viral: %s.\n\n" % (host, ", ".join(viral) or "none"))
+        fh.write("composition.tsv  what share of a genome's fragments fall in each class, within one\n"
+                 "                 library. Compare host with virus INSIDE a library first; digestion\n"
+                 "                 and size selection move these between libraries.\n")
+        fh.write("index.tsv        (viral fragments of the class / host fragments) in a target over the\n"
+                 "                 same ratio in its paired control. idx_total divides by all host\n"
+                 "                 fragments, idx_sameclass by host fragments of the same class. When\n"
+                 "                 the two disagree it is the host denominator that moved. Read\n"
+                 "                 idx_total first.\n")
+        fh.write("                 class_of_row = null is control against control: the spread an\n"
+                 "                 antibody has to clear before it can be called high or low.\n\n")
+        if fig_attempted and not drawn and viral:
+            fh.write("NOTE: no figure (matplotlib missing).\n")
+        for n in notes:
+            fh.write("NOTE: %s\n" % n)
+
+
 def main():
     ap = argparse.ArgumentParser(description="Fragment-size classes per genome, and the level against the paired control.")
     ap.add_argument("--lenhist", nargs="+", required=True)
     ap.add_argument("--samplesheet", required=True)
     ap.add_argument("--outdir", required=True)
     ap.add_argument("--classes", default="1-120,121-270,271-700")
-    ap.add_argument("--host-label", default="host")
+    ap.add_argument("--host-label", default="host",
+                    help="the genome column value for the host; FRAGSIZE_BY_GENOME_COUNT writes 'host'")
     ap.add_argument("--dups", choices=["remove", "keep"], default="remove")
     ap.add_argument("--index-key", choices=["idx_total", "idx_sameclass"], default="idx_total")
     ap.add_argument("--min-fragments", type=int, default=200,
@@ -302,11 +324,15 @@ def main():
     if not counts:
         die("no usable rows in the lenhist tables")
     host = a.host_label
-    if host not in genomes:
-        die("no genome called %r in the tables; saw %s" % (host, ", ".join(sorted(genomes))))
+    if host not in genomes and "host" in genomes:
+        # FRAGSIZE_BY_GENOME_COUNT writes the literal 'host' in the genome column.
+        notes_early = ["Asked for host genome %r, which is not in the tables; used 'host'." % host]
+        host = "host"
+    else:
+        notes_early = []
     ctrl_of_group = read_control_map(a.samplesheet)
 
-    notes = []
+    notes = list(notes_early)
     # ---- composition -------------------------------------------------------
     comp, rows = {}, []
     for s in sorted(meta):
@@ -331,6 +357,16 @@ def main():
             fh.write("\t".join(str(r[c]) for c in cols) + "\n")
 
     # ---- index against the paired control ----------------------------------
+    # The composition table needs no host genome, so a missing one costs the
+    # index and nothing else. This step must not stop a run that has already
+    # done the expensive work.
+    if host not in genomes:
+        notes.append("No host genome in the tables (saw %s), so no index was computed; the "
+                     "composition table does not need one." % ", ".join(sorted(genomes)))
+        write_readme(a, notes, host, sorted(genomes), drawn=False, fig_attempted=False)
+        sys.stderr.write("NOTE: no host genome in the tables; wrote the composition table only\n")
+        return
+
     by_group = {}
     for s, (g, role) in meta.items():
         by_group.setdefault(g, []).append(s)
@@ -414,24 +450,7 @@ def main():
     else:
         notes.append("No viral genome in the tables, so only the composition table was written.")
 
-    with open(os.path.join(a.outdir, "README.txt"), "w") as fh:
-        fh.write("Fragment size by class\nfragsize_classes.py %s, %s\n\n" % (VERSION, a.credit))
-        fh.write("Classes (bp): %s. Duplicates: %s.\n" % (a.classes, a.dups))
-        fh.write("Host genome: %s. Viral: %s.\n\n" % (host, ", ".join(viral) or "none"))
-        fh.write("composition.tsv  what share of a genome's fragments fall in each class, within one\n"
-                 "                 library. Compare host with virus INSIDE a library first; digestion\n"
-                 "                 and size selection move these between libraries.\n")
-        fh.write("index.tsv        (viral fragments of the class / host fragments) in a target over the\n"
-                 "                 same ratio in its paired control. idx_total divides by all host\n"
-                 "                 fragments, idx_sameclass by host fragments of the same class. When\n"
-                 "                 the two disagree it is the host denominator that moved. Read\n"
-                 "                 idx_total first.\n")
-        fh.write("                 class_of_row = null is control against control: the spread an\n"
-                 "                 antibody has to clear before it can be called high or low.\n\n")
-        if not drawn and viral:
-            fh.write("NOTE: no figure (matplotlib missing).\n")
-        for n in notes:
-            fh.write("NOTE: %s\n" % n)
+    write_readme(a, notes, host, viral, drawn)
     sys.stderr.write("wrote %s (%d samples, %d index rows, %d null pair(s))\n"
                      % (a.outdir, len(meta), len(idx), n_null))
 
