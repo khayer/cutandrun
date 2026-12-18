@@ -57,3 +57,4 @@ split_metagene/fig*
 *.patch
 
 apply_notes.md
+conf/site.env
