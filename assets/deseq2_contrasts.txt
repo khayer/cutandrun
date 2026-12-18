@@ -10,13 +10,13 @@
 # 3. Run DESeq2 comparison
 #
 # Example (for HSV-17 virus genome CUT&RUN):
-# RAD51_B02_26	RAD51_DMSO_26
-# PAA_TI_26	RAD51_DMSO_26
-# DRB_RI_26	RAD51_DMSO_26
+# TF2_treated	TF2_control
+# DRUG1_treated	TF2_control
+# DRUG2_treated	TF2_control
 
 # Add your contrasts below (modify group names to match your samplesheet):
 
-RAD51_B02_26	RAD51_DMSO_26
-PAA_TI_26	RAD51_DMSO_26
-DRB_RI_26	RAD51_DMSO_26
-ADNP_B02_25	ADNP_DMSO_25
+TF2_treated	TF2_control
+DRUG1_treated	TF2_control
+DRUG2_treated	TF2_control
+TF1_treated	TF1_control

@@ -82,7 +82,7 @@ EOF
             echo "Linking merged peaks: \$real_path"
             ln -sfn "\$real_path" homer_motifs/merged_peaks/merged_peaks_motifs
         else
-            # Extract condition name from directory (e.g., DRB_RI_26_motifs)
+            # Extract condition name from directory (e.g., DRUG2_treated_motifs)
             condition=\$(basename "\$dir")
             echo "Linking consensus peaks (\$condition): \$real_path"
             ln -sfn "\$real_path" homer_motifs/consensus_peaks/\${condition}

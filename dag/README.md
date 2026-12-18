@@ -241,7 +241,7 @@ To generate a DAG with your actual configuration:
   --normalisation_c 10000 \
   -profile singularity \
   --fasta HSV17_genome_files/17_No_repeats.fasta \
-  --bowtie2 /home/hayerk/data/index/weitzman_human_hsv/HSV17_genome/ \
+  --bowtie2 /path/to/index/HSV17_genome/ \
   --gene_bed HSV17_from_gff.bed \
   --gtf HSV17_genome_files/17_No_repeats.gff \
   --macs_gsize 136000 \

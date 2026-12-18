@@ -20,9 +20,9 @@ ls -la results/03_peak_calling/09_deseq2_analysis/
 
 ```
 treatment_name        control_name          treatment_cols      control_cols
-RAD51_B02_26          RAD51_DMSO_26         17,18,19            22,23,24
-PAA_TI_26             RAD51_DMSO_26         13,14               22,23,24
-DRB_RI_26             RAD51_DMSO_26         8,9                 22,23,24
+TF2_treated          TF2_control         17,18,19            22,23,24
+DRUG1_treated             TF2_control         13,14               22,23,24
+DRUG2_treated             TF2_control         8,9                 22,23,24
 ```
 
 ## How to Find Column Indices

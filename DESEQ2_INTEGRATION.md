@@ -49,7 +49,7 @@ The DESeq2 differential peak analysis has been integrated as a permanent module 
 1. **Create contrasts file** (TSV format):
    ```
    treatment_name	control_name	treatment_col_indices	control_col_indices
-   RAD51_B02_26	RAD51_DMSO_26	17,18,19	22,23,24
+   TF2_treated	TF2_control	17,18,19	22,23,24
    ```
 
 2. **Run pipeline**:
@@ -109,7 +109,7 @@ The contrasts file uses 1-based column indices into the `all_samples.tab` file:
 
 Example:
 ```
-#chr    start   end     ADNP_B02_25_R1  ...  RAD51_B02_26_R1  R2  R3  RAD51_DMSO_26_R1  R2  R3
+#chr    start   end     TF1_treated_R1  ...  TF2_treated_R1  R2  R3  TF2_control_R1  R2  R3
                          4               ...  17               18  19  22                 23  24
 ```
 

@@ -1,4 +1,4 @@
-# DESeq2 analysis for multiple group pairs against RAD51_DMSO_26
+# DESeq2 analysis for multiple group pairs against TF2_control
 
 library(DESeq2)
 library(tidyverse)
@@ -11,29 +11,29 @@ out_root <- "results_HSV17_final/deseq2_group_comparisons"
 
 comparison_defs <- list(
   list(
-    name = "RAD51_B02_vs_DMSO",
-    treatment = "RAD51_B02_26",
-    control = "RAD51_DMSO_26",
-    treatment_samples = c("RAD51_B02_26_R1", "RAD51_B02_26_R2", "RAD51_B02_26_R3"),
-    control_samples = c("RAD51_DMSO_26_R1", "RAD51_DMSO_26_R2", "RAD51_DMSO_26_R3"),
+    name = "TF2_treated_vs_control",
+    treatment = "TF2_treated",
+    control = "TF2_control",
+    treatment_samples = c("TF2_treated_R1", "TF2_treated_R2", "TF2_treated_R3"),
+    control_samples = c("TF2_control_R1", "TF2_control_R2", "TF2_control_R3"),
     treatment_indices = c(17, 18, 19),
     control_indices = c(22, 23, 24)
   ),
   list(
-    name = "PAA_TI_26_vs_RAD51_DMSO_26",
-    treatment = "PAA_TI_26",
-    control = "RAD51_DMSO_26",
-    treatment_samples = c("PAA_TI_26_R1", "PAA_TI_26_R2"),
-    control_samples = c("RAD51_DMSO_26_R1", "RAD51_DMSO_26_R2", "RAD51_DMSO_26_R3"),
+    name = "DRUG1_treated_vs_TF2_control",
+    treatment = "DRUG1_treated",
+    control = "TF2_control",
+    treatment_samples = c("DRUG1_treated_R1", "DRUG1_treated_R2"),
+    control_samples = c("TF2_control_R1", "TF2_control_R2", "TF2_control_R3"),
     treatment_indices = c(13, 14),
     control_indices = c(22, 23, 24)
   ),
   list(
-    name = "DRB_RI_26_vs_RAD51_DMSO_26",
-    treatment = "DRB_RI_26",
-    control = "RAD51_DMSO_26",
-    treatment_samples = c("DRB_RI_26_R1", "DRB_RI_26_R2"),
-    control_samples = c("RAD51_DMSO_26_R1", "RAD51_DMSO_26_R2", "RAD51_DMSO_26_R3"),
+    name = "DRUG2_treated_vs_TF2_control",
+    treatment = "DRUG2_treated",
+    control = "TF2_control",
+    treatment_samples = c("DRUG2_treated_R1", "DRUG2_treated_R2"),
+    control_samples = c("TF2_control_R1", "TF2_control_R2", "TF2_control_R3"),
     treatment_indices = c(8, 9),
     control_indices = c(22, 23, 24)
   )

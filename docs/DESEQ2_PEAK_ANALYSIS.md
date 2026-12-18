@@ -10,9 +10,9 @@ Create a TSV file specifying which conditions to compare. Example: `deseq2_contr
 
 ```
 treatment_name	control_name	treatment_col_indices	control_col_indices
-RAD51_B02_26	RAD51_DMSO_26	17,18,19	22,23,24
-PAA_TI_26	RAD51_DMSO_26	13,14	22,23,24
-DRB_RI_26	RAD51_DMSO_26	8,9	22,23,24
+TF2_treated	TF2_control	17,18,19	22,23,24
+DRUG1_treated	TF2_control	13,14	22,23,24
+DRUG2_treated	TF2_control	8,9	22,23,24
 ```
 
 **How to determine column indices:**
@@ -20,7 +20,7 @@ DRB_RI_26	RAD51_DMSO_26	8,9	22,23,24
 2. The first 3 columns are chromosome, start, end
 3. Starting from column 4, each subsequent column is a sample's read counts
 4. Count from column 4 onward (1-based indexing where column 1 = chr, 2 = start, 3 = end, 4 = first sample, etc.)
-5. Example: If "RAD51_B02_26_R1" is the 14th column in the table, use column index 14
+5. Example: If "TF2_treated_R1" is the 14th column in the table, use column index 14
 
 ### 2. Run the Pipeline
 
@@ -48,20 +48,20 @@ Then run simply: `nextflow run main.nf -profile singularity`
 
 Results are in: `results/03_peak_calling/09_deseq2_analysis/`
 
-For each contrast (e.g., `RAD51_B02_26_vs_RAD51_DMSO_26/`):
-- `RAD51_B02_26_vs_RAD51_DMSO_26_results.csv` - Full results for all peaks
-- `RAD51_B02_26_vs_RAD51_DMSO_26_significant.csv` - Peaks with padj < 0.05
-- `RAD51_B02_26_vs_RAD51_DMSO_26_significant_log2fc.bedGraph` - BedGraph of significant peaks (for IGV)
-- `RAD51_B02_26_vs_RAD51_DMSO_26_volcano_plot.pdf` - Volcano plot with top 5 genes labeled
-- `RAD51_B02_26_vs_RAD51_DMSO_26_ma_plot.pdf` - MA plot
+For each contrast (e.g., `TF2_treated_vs_TF2_control/`):
+- `TF2_treated_vs_TF2_control_results.csv` - Full results for all peaks
+- `TF2_treated_vs_TF2_control_significant.csv` - Peaks with padj < 0.05
+- `TF2_treated_vs_TF2_control_significant_log2fc.bedGraph` - BedGraph of significant peaks (for IGV)
+- `TF2_treated_vs_TF2_control_volcano_plot.pdf` - Volcano plot with top 5 genes labeled
+- `TF2_treated_vs_TF2_control_ma_plot.pdf` - MA plot
 
 ## Contrasts File Format
 
 **Required Format:** Tab-separated values (TSV)
 
 **Columns:**
-1. `treatment_name` - Name of treatment condition (e.g., "RAD51_B02_26")
-2. `control_name` - Name of control condition (e.g., "RAD51_DMSO_26")
+1. `treatment_name` - Name of treatment condition (e.g., "TF2_treated")
+2. `control_name` - Name of control condition (e.g., "TF2_control")
 3. `treatment_col_indices` - Comma-separated column indices for treatment replicates
 4. `control_col_indices` - Comma-separated column indices for control replicates
 
@@ -78,9 +78,9 @@ For each contrast (e.g., `RAD51_B02_26_vs_RAD51_DMSO_26/`):
 # HSV-17 virus genome peak differential analysis
 # Format: treatment_name control_name treatment_cols control_cols
 
-RAD51_B02_26	RAD51_DMSO_26	17,18,19	22,23,24
-PAA_TI_26	RAD51_DMSO_26	13,14	22,23,24
-DRB_RI_26	RAD51_DMSO_26	8,9	22,23,24
+TF2_treated	TF2_control	17,18,19	22,23,24
+DRUG1_treated	TF2_control	13,14	22,23,24
+DRUG2_treated	TF2_control	8,9	22,23,24
 ```
 
 ## How to Determine Column Indices
@@ -103,10 +103,10 @@ DRB_RI_26	RAD51_DMSO_26	8,9	22,23,24
 4. **Find your sample's indices:**
    For example, if `all_samples.tab` has:
    ```
-   #chr    start   end     ADNP_B02_25_R1  ADNP_DMSO_25_R1 ... RAD51_B02_26_R1 RAD51_B02_26_R2 RAD51_B02_26_R3 RAD51_DMSO_26_R1 ...
+   #chr    start   end     TF1_treated_R1  TF1_control_R1 ... TF2_treated_R1 TF2_treated_R2 TF2_treated_R3 TF2_control_R1 ...
    HSV17   100     200     ...
    ```
-   Then RAD51_B02_26 replicates are at columns 17, 18, 19 and RAD51_DMSO_26 controls are at columns 22, 23, 24.
+   Then TF2_treated replicates are at columns 17, 18, 19 and TF2_control controls are at columns 22, 23, 24.
 
 ## Output Files Explained
 

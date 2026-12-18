@@ -209,8 +209,8 @@ if (!"control_group" %in% colnames(samples)) {
 # Two kinds of question, both answered the same way:
 #   no --contrasts : each target group against the control group its samplesheet
 #                    names. "Is there any enrichment here at all?"
-#   --contrasts    : the pairs listed in the file, e.g. ADNP_B02_25 vs
-#                    ADNP_DMSO_25. "Does it change between conditions?" This is
+#   --contrasts    : the pairs listed in the file, e.g. TF1_treated vs
+#                    TF1_control. "Does it change between conditions?" This is
 #                    the question run_deseq2_peak_analysis asks, but over fixed
 #                    windows rather than over consensus peaks - which matters on
 #                    a viral contig, where the peaks themselves are not reliable.
@@ -230,7 +230,7 @@ if (!is.null(contrasts_f)) {
 
     # check_samplesheet.py appends the replicate to the control column, so a
     # target group with three replicates carries THREE control_group values -
-    # mNG_NLS_24hpi_1, _2, _3 - one per matched control replicate. Map each
+    # CTRLTAG_24hpi_1, _2, _3 - one per matched control replicate. Map each
     # value to a group FIRST and only then ask whether they agree. Asking
     # whether the raw values agree calls a perfectly ordinary samplesheet
     # ambiguous, which is what version 1.4.0 did.

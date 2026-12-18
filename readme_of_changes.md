@@ -65,7 +65,7 @@ break compilation with "String too long".
   --normalisation_c 10000 \
   -profile singularity \
   --fasta HSV17_genome_files/17_No_repeats.fasta \
-  --bowtie2 /home/hayerk/data/index/weitzman_human_hsv/HSV17_genome/ \
+  --bowtie2 /path/to/index/HSV17_genome/ \
   --gene_bed HSV17_from_gff.bed \
   --gtf HSV17_genome_files/17_No_repeats.gff \
   --macs_gsize 136000 \
@@ -93,8 +93,8 @@ break compilation with "String too long".
 
 # 33K run with PeakSignalProfiler
 nextflow run main.nf \
-  --input samplesheet_33K.csv \
-  --outdir results_33K \
+  --input samplesheet.csv \
+  --outdir results_run1 \
   --normalisation_mode Spikein \
   --genome GRCh38 \
   --psp_sif ../peak-signal-profiler/psp-1.0.0.sif \
@@ -103,15 +103,15 @@ nextflow run main.nf \
   --run_homer_motifs true \
   --bigwigcompare_binsize 5 \
   -profile singularity \
-  -work-dir work_33K \
+  -work-dir work_run1 \
   -resume
 
 
 
 # Re-run only peak annotation summary branch (with cache reuse)
 module load Java/17.0.6 && nextflow run main.nf \
-  --input samplesheet_33K.csv \
-  --outdir results_33K \
+  --input samplesheet.csv \
+  --outdir results_run1 \
   --normalisation_mode Spikein \
   --genome GRCh38 \
   --peakcaller macs2 \
@@ -119,15 +119,15 @@ module load Java/17.0.6 && nextflow run main.nf \
   --run_homer_motifs false \
   --run_peak_signal_profiler false \
   -profile singularity \
-  -work-dir work_33K \
+  -work-dir work_run1 \
   -resume
 
 
   ## 2026_04_25
-  nextflow run main.nf --input samplesheet_33K.csv --outdir results_33K --normalisation_mode Spikein -profile singularity,slurm -work-dir work_33K --peakcaller macs2 --run_homer_peak_annotation true --run_chipseeker true --run_chipseeker_compare true --publish_frip true --bigwigcompare_binsize 5 --genome hg38 --run_pygenometracks_top10 --blacklist assets/blacklists/hg38-blacklist.bed --run_promoter_gc_diffbind true --promoter_gc_contrasts assets/promoter_gc_contrasts.example_33K.tsv -resume --pygt_peak_flank 5000 --pygt_window_bp 0 --pygt_rank_mode by_feature --pygt_feature_types promoter,TES,UTR,exon,intron,intergenic --pygt_feature_anchor_window 3000
+  nextflow run main.nf --input samplesheet.csv --outdir results_run1 --normalisation_mode Spikein -profile singularity,slurm -work-dir work_run1 --peakcaller macs2 --run_homer_peak_annotation true --run_chipseeker true --run_chipseeker_compare true --publish_frip true --bigwigcompare_binsize 5 --genome hg38 --run_pygenometracks_top10 --blacklist assets/blacklists/hg38-blacklist.bed --run_promoter_gc_diffbind true --promoter_gc_contrasts assets/promoter_gc_contrasts.example_33K.tsv -resume --pygt_peak_flank 5000 --pygt_window_bp 0 --pygt_rank_mode by_feature --pygt_feature_types promoter,TES,UTR,exon,intron,intergenic --pygt_feature_anchor_window 3000
 
 ## 2026_05_20
-  module load Java/17.0.6 && nextflow run main.nf --input samplesheet_33K.csv --outdir results_human_33K_final --normalisation_mode Spikein -profile singularity,slurm -work-dir work_human_33K_final --peakcaller macs2 --run_homer_peak_annotation true --run_chipseeker true --run_chipseeker_compare true --run_pygenometracks_top10 true --blacklist assets/blacklists/hg38-blacklist.bed --pygt_peak_flank 5000 --pygt_window_bp 0 --pygt_rank_mode by_feature --pygt_feature_types promoter,TES,UTR,exon,intron,intergenic --pygt_feature_anchor_window 5000 --with_report true --genome hg38  -resume --run_deseq2_peak_analysis --deseq2_contrasts assets/promoter_gc_contrasts.example_33K.tsv --with_report true --promoter_gc_contrasts assets/promoter_gc_contrasts.example_33K.tsv
+  module load Java/17.0.6 && nextflow run main.nf --input samplesheet.csv --outdir results_human_33K_final --normalisation_mode Spikein -profile singularity,slurm -work-dir work_human_33K_final --peakcaller macs2 --run_homer_peak_annotation true --run_chipseeker true --run_chipseeker_compare true --run_pygenometracks_top10 true --blacklist assets/blacklists/hg38-blacklist.bed --pygt_peak_flank 5000 --pygt_window_bp 0 --pygt_rank_mode by_feature --pygt_feature_types promoter,TES,UTR,exon,intron,intergenic --pygt_feature_anchor_window 5000 --with_report true --genome hg38  -resume --run_deseq2_peak_analysis --deseq2_contrasts assets/promoter_gc_contrasts.example_33K.tsv --with_report true --promoter_gc_contrasts assets/promoter_gc_contrasts.example_33K.tsv
 ```
 
 
@@ -142,7 +142,7 @@ module load Java/17.0.6 && nextflow run main.nf --input samplesheet.csv --outdir
 
 ```bash
 module load Java/17.0.6 && nextflow run main.nf \
-  --input samplesheet_33K.csv \
+  --input samplesheet.csv \
   --outdir results_ad5_33K_final \
   --normalisation_mode Spikein \
   -profile singularity,slurm \
@@ -1536,7 +1536,7 @@ All custom modifications have been tested with:
 
 **Lab:** Weitzman Lab
 **Modified By:** Katharina E. Hayer, co-created with GitHub Copilot (Claude Sonnet 4.5) and Claude
-**User:** hayerk
+**User:** <user>
 **Institution:** CHOP
 
 For questions or issues with these modifications, please refer to the commit history or contact the lab directly.
@@ -1567,9 +1567,9 @@ These flags are custom to this fork and are not described in the base pipeline s
   - Optional whitespace-delimited contrasts file with two columns per row: `groupA groupB`.
   - If set, each row is run as an independent contrast under `03_peak_calling/11_differential_binding/`.
   - Header row `groupA groupB` is allowed and ignored.
-- `--promoter_gc_group_a` (default: `ADNP_B02_25`)
+- `--promoter_gc_group_a` (default: `TF1_treated`)
   - Numerator condition prefix.
-- `--promoter_gc_group_b` (default: `ADNP_DMSO_25`)
+- `--promoter_gc_group_b` (default: `TF1_control`)
   - Denominator condition prefix.
 - `--promoter_gc_tss_dist` (default: `3000`)
   - Promoter window around TSS (bp).

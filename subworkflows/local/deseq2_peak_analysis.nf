@@ -46,7 +46,7 @@ workflow DESEQ2_PEAK_DIFF_ANALYSIS {
 
         def fields = trimmed.split(/\t/)
         if (fields.size() < 2) {
-            error "Invalid deseq2_contrasts row ${idx+1}: '${line}'\nExpected TSV format: treatment_group control_group\nExample: RAD51_B02_26 RAD51_DMSO_26"
+            error "Invalid deseq2_contrasts row ${idx+1}: '${line}'\nExpected TSV format: treatment_group control_group\nExample: TF2_treated TF2_control"
         }
 
         def treatment_group = fields[0].trim()
