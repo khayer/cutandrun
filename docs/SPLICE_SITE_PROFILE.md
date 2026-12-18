@@ -1,6 +1,6 @@
 # Signal across exon-intron junctions (SPLICE_SITE_PROFILE)
 
-Authors: Katharina E. Hayer, co-created with Claude. Version 1.0.0, 2026-12-14.
+Authors: Katharina E. Hayer, co-created with Claude. Version 1.1.0, 2026-12-17.
 
 Writes `04_reporting/splice_site_profile/`: the average signal per base across
 the exon-intron junctions of internal exons, one figure per target group. The
@@ -63,6 +63,35 @@ shows 500 bp of intron and 75 bp of exon at each junction.
    `--min-intron` in the script restricts to exons with long enough introns.
 4. Compare heights only within one figure.
 
+## Viral contigs: `splice_profile_contigs` (1.1.0)
+
+`--splice_profile_contigs Ad5` adds one more profile for that contig in
+`splice_site_profile/Ad5/`. The host profile is unchanged. Several contigs can
+be given, separated by commas; a contig without a spliced transcript in the GTF
+gets a README that says so and no figure.
+
+On a compact viral genome the internal-exon rule does not work: many
+overlapping isoforms share splice sites, and one position can be exonic in one
+isoform and intronic in another. So the unit here is the **unique splice
+site**: every acceptor (start of a non-first exon) and every donor (end of a
+non-last exon) is used once, however many isoforms share it. No exon-length or
+biotype filter applies. `splice_sites.bed` lists the sites.
+
+Read these figures differently from the host ones:
+
+* The number of sites is in the tens, and it is printed on each panel.
+* Windows of neighbouring sites overlap, so the sites are not independent and
+  one bump can be the same signal seen from two sites. The curves are a
+  description, not a test.
+* "Exon" and "intron" on the x axis refer to the site's own junction only; the
+  same base can be exonic for another isoform.
+* The sites come from the GTF. A viral annotation that lists only coding
+  regions will miss junctions in untranslated leaders.
+* The default window (500 bp of intron) is wide for a 36 kb genome.
+  `splice_profile_intron_bp` applies to host and viral profiles alike; for a
+  narrower viral window run the script by hand with `--contigs`,
+  `--site-mode junctions` and `--intron-bp`.
+
 ## Parameters
 
 | Parameter | Default | Meaning |
@@ -74,6 +103,7 @@ shows 500 bp of intron and 75 bp of exon at each junction.
 | `splice_profile_smooth` | `1` | Running mean in bp. |
 | `splice_profile_max_exons` | `0` | Random subsample of exons; 0 = all. |
 | `splice_profile_reference` | none | A group of the run or a bigWig file for the second row. |
+| `splice_profile_contigs` | none | Contigs that each get one more profile over their unique splice sites. |
 | `splice_profile_exclude_contigs` | none | Regular expression; default is `deseq2_exclude_contigs` plus the viral contigs. |
 
 Run time grows with exons times samples. On a test it took about 4 s for 1,168

@@ -2,8 +2,8 @@
 # =============================================================================
 # cutandrun_reports.py
 # Authors: Katharina E. Hayer, co-created with Claude
-# Version: 1.2.0
-# Date:    2026-12-14
+# Version: 1.4.0
+# Date:    2026-12-17
 #
 # Writes two self-contained HTML pages from a finished results folder:
 #
@@ -36,7 +36,7 @@ import os
 import re
 import sys
 
-VERSION = "1.2.0"
+VERSION = "1.4.0"
 PURPLE = "#7A3E9D"
 GREEN = "#2E8B57"
 GREY = "#8A8A8A"
@@ -56,6 +56,12 @@ nav{background:var(--wash);padding:10px 28px;position:sticky;top:0;border-bottom
 nav a{margin-right:18px;color:var(--purple);text-decoration:none;white-space:nowrap}
 a{color:var(--purple)}
 .tablewrap{overflow-x:auto;margin:10px 0 6px}
+.bars{margin:12px 0 10px}
+.barrow{display:flex;align-items:center;gap:10px;margin:3px 0}
+.barlab{flex:0 0 42%;text-align:right;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
+.bartrack{flex:1 1 auto;background:#F0F0F0;height:16px;border-radius:2px}
+.bar{height:16px;border-radius:2px;min-width:2px}
+.barval{flex:0 0 7em;font-size:13px;color:#333}
 table{border-collapse:collapse;font-size:16px;font-variant-numeric:tabular-nums}
 th,td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
 th{background:var(--wash);font-weight:600;white-space:nowrap}
@@ -166,6 +172,23 @@ def table(rows, cols, numeric=(), limit=None, raw=()):
     out.append("</tbody></table></div>")
     if limit and len(rows) > limit:
         out.append('<p class="sub">First %d of %s rows.</p>' % (limit, big(len(rows))))
+    return "".join(out)
+
+
+def inline_bars(rows, colours, unit="", unit_one=None):
+    """A bar chart in plain HTML, so the picture exists whatever the container
+    had installed."""
+    if not rows:
+        return ""
+    top = max([r[2] for r in rows] + [1])
+    out = ['<div class="bars">']
+    for label, cls, n in rows:
+        out.append('<div class="barrow"><div class="barlab">%s</div>'
+                   '<div class="bartrack"><div class="bar" style="width:%.1f%%;background:%s"></div></div>'
+                   '<div class="barval">%s%s</div></div>'
+                   % (esc(label), 100.0 * n / top, colours.get(cls, GREY), big(n),
+                      esc(unit_one if (n == 1 and unit_one) else unit)))
+    out.append("</div>")
     return "".join(out)
 
 
@@ -500,6 +523,51 @@ def qc_report(run, a, verdicts):
                "footprints sit below 120 bp.", run)
     body += img(run.one("04_reporting/species_composition/*.png", what="Species composition"),
                 "Share of reads per genome.", run)
+    cdir = "04_reporting/fragment_size_by_genome"
+    comp_rows = read_table(os.path.join(run.root, cdir, "fragsize_classes.composition.tsv"))
+    idx_rows = read_table(os.path.join(run.root, cdir, "fragsize_classes.index.tsv"))
+    if comp_rows:
+        body += ("<h3>By size class</h3>"
+                 "<p>The share of each genome's fragments in each size class, and - for a viral contig - how much "
+                 "of a class a target carries relative to its OWN paired control, as "
+                 "(viral fragments of the class / host fragments) over the same ratio in the control.</p>"
+                 '<div class="box"><b>Reading these</b><ul>'
+                 "<li>Compare host with virus INSIDE one library first. Digestion, size selection and batch all "
+                 "move the shares between libraries.</li>"
+                 "<li>An index is only readable against the control-against-control spread. With one or two "
+                 "control pairs that spread is poorly estimated, and the README says how many there were.</li>"
+                 "<li><code>idx_total</code> divides by all host fragments and <code>idx_sameclass</code> by host "
+                 "fragments of the same class. When the two disagree it is the host denominator that moved, not "
+                 "the viral numerator.</li></ul></div>")
+        cpng = run.one(cdir + "/fragsize_classes.png", what=None)
+        if cpng:
+            body += img(cpng, "Fragment-size classes per genome, and the level against the paired control.", run)
+        nulls = [r for r in idx_rows if r.get("class_of_row") == "null"]
+        tgts = [r for r in idx_rows if r.get("class_of_row") == "target"]
+        if tgts:
+            rng = {}
+            for r in nulls:
+                k = (r.get("genome"), r.get("size_class"))
+                try:
+                    v = float(r.get("idx_total") or "")
+                except ValueError:
+                    continue
+                rng.setdefault(k, []).append(v)
+            shown = []
+            for r in tgts:
+                k = (r.get("genome"), r.get("size_class"))
+                lo = "%.2f to %.2f" % (min(rng[k]), max(rng[k])) if rng.get(k) else "no null"
+                shown.append({"sample": r.get("sample", ""), "genome": r.get("genome", ""),
+                              "size_class": r.get("size_class", ""),
+                              "idx_total": r.get("idx_total", ""),
+                              "idx_sameclass": r.get("idx_sameclass", ""), "null": lo})
+            body += table(shown, [("sample", "Sample"), ("genome", "Genome"),
+                                  ("size_class", "Class (bp)"), ("idx_total", "idx_total"),
+                                  ("idx_sameclass", "idx_sameclass"),
+                                  ("null", "Control vs control")],
+                          numeric=("idx_total", "idx_sameclass"), limit=40)
+        body += ('<p class="sub">Tables: <code>%s/fragsize_classes.composition.tsv</code> and '
+                 "<code>fragsize_classes.index.tsv</code></p>" % esc(cdir))
     sec.append(("fragments", "Fragment size and read composition", body))
 
     more = ["<li>FastQC, trimming, alignment detail and duplication: <code>04_reporting/multiqc/</code></li>",
@@ -741,6 +809,66 @@ def results_report(run, a, verdicts):
     elif not tables:
         run.missing.append(("Whole-genome viral tracks", vdir + "/*.binned_signal.tsv"))
 
+    # ---- viral peak calling, with its nulls ---------------------------------------------
+    pdir = "04_reporting/virus_fixed_lambda"
+    contig_dirs = sorted(set(os.path.dirname(p) for p in run.many(pdir + "/*/*")))
+    if contig_dirs:
+        body = ("<p>MACS2 on a viral contig with the genome size set to that contig, run together with the two "
+                "comparisons that should return nothing: a control against another replicate of the same control, "
+                "and the swapped call. A region is reported only after everything the nulls call has been "
+                "subtracted.</p>"
+                '<div class="box"><b>Why the nulls decide this</b><ul>'
+                "<li>On a small genome at high coverage both target and control saturate, and a peak caller has no "
+                "model of how much coverage varies between replicates by chance.</li>"
+                "<li>Replicate agreement does not rescue it: a coverage artefact of library chemistry or of genome "
+                "replication repeats across replicates as faithfully as a binding site does.</li>"
+                "<li>So read the null bars first. If they are as long as the real ones, this contig cannot be "
+                "thresholded into peaks and windowed counts are the method to use instead "
+                "(<code>run_viral_window_db</code>).</li></ul></div>")
+        colours = {"real": PURPLE, "null_control": GREY, "null_swapped": GREEN}
+        shown = 0
+        for cdir in contig_dirs:
+            contig = os.path.basename(cdir)
+            comps = read_table(os.path.join(run.root, cdir, contig + ".comparisons.tsv"))
+            summ = read_table(os.path.join(run.root, cdir, contig + ".summary.tsv"))
+            readme = os.path.join(run.root, cdir, "README.txt")
+            note = ""
+            if os.path.exists(readme):
+                with open(readme) as fh:
+                    txt = fh.read()
+                m = re.search(r"VERDICT\s*\n\s*(.+?)\n\s*\n", txt, re.S)
+                if m:
+                    note = " ".join(m.group(1).split())
+                elif "is not in the reference index" in txt:
+                    note = " ".join(txt.split())
+            if not comps and not note:
+                continue
+            shown += 1
+            kind = "warn" if (note.startswith("NOT INTERPRETABLE") or note.startswith("Nothing survives")
+                              or "not in the reference index" in note) else "box"
+            block = '<div class="box %s"><b>%s</b><br>%s</div>' % (
+                "warn" if kind == "warn" else "", esc(contig), esc(note)) if note else ""
+            rows = [(r.get("comparison", ""), r.get("class", ""), int(r.get("n_regions") or 0)) for r in comps]
+            block += inline_bars(rows, colours, " regions", " region")
+            if summ:
+                block += table(summ, [("group", "Group"), ("control", "Control"),
+                                      ("fragments_on_contig", "Fragments on contig"),
+                                      ("n_real_pooled", "Called"),
+                                      ("n_also_called_by_a_null", "Also called by a null"),
+                                      ("n_specific", "Outside every null"),
+                                      ("n_specific_all_replicates", "And in every replicate")],
+                               numeric=("fragments_on_contig", "n_real_pooled", "n_also_called_by_a_null",
+                                        "n_specific", "n_specific_all_replicates"))
+            png = run.one(cdir + "/" + contig + ".peak_controls.png", what=None)
+            if png:
+                block += img(png, "Regions called on %s by each comparison." % contig, run)
+            body += "<details %s><summary>%s</summary>%s</details>" % (
+                "open" if shown == 1 else "", esc(contig), block)
+        if shown:
+            body += ('<p class="sub">Regions left after the nulls: '
+                     "<code>%s/&lt;contig&gt;/&lt;contig&gt;.all_reps.&lt;group&gt;.bed</code></p>" % esc(pdir))
+            sec.append(("viralpeaks", "Viral peak calling", body))
+
     # ---- splice sites -------------------------------------------------------------------
     sdir = "04_reporting/splice_site_profile"
     pngs = run.many(sdir + "/*.splice_site_profile.png")
@@ -763,6 +891,22 @@ def results_report(run, a, verdicts):
                 "open" if i == 0 else "", esc(g), tag(v["kind"], v["word"]) if v else "",
                 img(pth, "%s across exon-intron junctions." % g, run))
         body += "<p class=\"sub\">Values per position: <code>%s/splice_site_profile.tsv</code>. Exons used: <code>%s/internal_exons.bed</code></p>" % (esc(sdir), esc(sdir))
+        by_contig = {}
+        for pth in run.many(sdir + "/*/*.splice_site_profile.png"):
+            by_contig.setdefault(os.path.basename(os.path.dirname(pth)), []).append(pth)
+        for contig in sorted(by_contig):
+            body += "<h3>Unique splice sites on %s</h3>" % esc(contig)
+            body += ('<div class="box warn"><b>Tens of sites, not thousands.</b> On a compact genome many isoforms '
+                     "share splice sites and the windows of neighbouring sites overlap, so the sites are not "
+                     "independent, and one position can be exonic in one isoform and intronic in another. Each "
+                     "unique site is counted once. Read these curves as a description; the number of sites is "
+                     "printed on each panel.</div>")
+            for i, pth in enumerate(by_contig[contig]):
+                g = os.path.basename(pth).replace(".splice_site_profile.png", "")
+                body += "<details %s><summary>%s</summary>%s</details>" % (
+                    "open" if i == 0 else "", esc(g),
+                    img(pth, "%s across the unique splice sites of %s." % (g, contig), run))
+            body += "<p class=\"sub\">Sites used: <code>%s/%s/splice_sites.bed</code></p>" % (esc(sdir), esc(contig))
         sec.append(("splice", "Splice sites", body))
     else:
         run.missing.append(("Signal at splice sites", sdir + "/*.splice_site_profile.png"))

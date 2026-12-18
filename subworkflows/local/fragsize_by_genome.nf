@@ -55,7 +55,8 @@ workflow FRAGSIZE_BY_GENOME {
         ch_versions = ch_versions.mix(FRAGSIZE_BY_GENOME_COUNT.out.versions.first())
 
         PLOT_FRAGSIZE_BY_GENOME (
-            FRAGSIZE_BY_GENOME_COUNT.out.lenhist.map { it[1] }.collect()
+            FRAGSIZE_BY_GENOME_COUNT.out.lenhist.map { it[1] }.collect(),
+            file(params.input)
         )
         ch_versions = ch_versions.mix(PLOT_FRAGSIZE_BY_GENOME.out.versions)
 

@@ -1,9 +1,13 @@
 /*
  * Module: VIRAL_WINDOW_COUNTS
  * Authors: Katharina E. Hayer, co-created with Claude
- * Version: 1.0.0  |  Date: 2026-11-25
+ * Version: 1.1.0  |  Date: 2026-12-17
  *
  * Tiles one contig with fixed-width windows and counts reads per sample.
+ *
+ * The sample table arrives as a FILE: a heredoc body at column 0 would set
+ * Nextflow's common indent to zero, stopping the dedent of the whole script
+ * block, and versions.yml would then keep its own END_VERSIONS line.
  *
  * bedtools multicov EXCLUDES duplicate-flagged reads unless -D is given
  * (verified: 10 unique + 30 duplicate-flagged pairs count as 20 reads without
@@ -28,7 +32,7 @@ process VIRAL_WINDOW_COUNTS {
     path bams
     path bais
     val  sample_names
-    val  sample_table
+    path sample_table
     val  window
     val  step
     val  min_mapq
@@ -56,9 +60,7 @@ process VIRAL_WINDOW_COUNTS {
     bedtools multicov -p -q ${min_mapq} -bams ${bam_list} -bed ${contig}.windows.bed \\
         >> ${contig}.counts.tsv
 
-    cat > ${contig}.samples.tsv <<'SAMPLETABLE'
-${sample_table}
-SAMPLETABLE
+    cp ${sample_table} ${contig}.samples.tsv
 
     cat <<-END_VERSIONS > versions.yml
     "${task.process}":

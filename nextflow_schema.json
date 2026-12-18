@@ -554,6 +554,17 @@
                     "default": 500,
                     "description": "Width in bp of the length bins used by split_metagene_length_match."
                 },
+                "run_virus_fixed_lambda": {
+                    "type": "boolean",
+                    "description": "MACS2 on each viral contig with the genome size set to that contig, run together with the control-against-control and swapped comparisons; a region is reported only after the nulls are subtracted.",
+                    "help_text": "Output in 04_reporting/virus_fixed_lambda. Off by default. A peak call on a small genome at high coverage is only readable beside the comparisons that should return nothing - on this lab's Ad5 data two IgG replicates against each other gave more regions than any real comparison. See docs/VIRUS_FIXED_LAMBDA.md."
+                },
+                "virus_peaks_contigs": { "type": "string", "description": "Comma-separated contigs for run_virus_fixed_lambda; empty means species_composition_viral." },
+                "virus_peaks_qvalue": { "type": "number", "default": 0.01, "description": "MACS2 -q for the viral peak call." },
+                "virus_peaks_keep_dup": { "type": "integer", "default": 1, "description": "MACS2 --keep-dup for the viral peak call, applied to target and control alike." },
+                "virus_peaks_min_mapq": { "type": "integer", "default": 0, "description": "MAPQ filter when a BAM is subset to the viral contig." },
+                "virus_peaks_min_fragments": { "type": "integer", "default": 200, "description": "A sample with fewer proper read pairs on the contig is left out of the viral peak call." },
+                "virus_peaks_slop": { "type": "integer", "default": 0, "description": "bp of tolerance when matching a called region to a null region." },
                 "run_viral_window_db": {
                     "type": "boolean",
                     "description": "Run windowed differential coverage on viral contigs instead of trusting peak calls there."
@@ -994,6 +1005,8 @@
                     "default": "^(chrM|chrEBV)$",
                     "description": "Host contigs left out of the fragment-length distribution (regular expression)."
                 },
+                "fragsize_classes": { "type": "string", "default": "1-120,121-270,271-700", "description": "Fragment-size classes in bp (low-high, comma separated) for the per-genome class tables and the level against the paired control." },
+                "fragsize_index_key": { "type": "string", "default": "idx_total", "enum": ["idx_total", "idx_sameclass"], "description": "Which index the class figure plots: idx_total divides by all host fragments, idx_sameclass by host fragments of the same class." },
                 "fragsize_min_fragments": {
                     "type": "integer",
                     "default": 1000,
@@ -1055,6 +1068,7 @@
                 "splice_profile_smooth": { "type": "integer", "default": 1, "description": "Running mean over this many bp; 1 = none." },
                 "splice_profile_max_exons": { "type": "integer", "default": 0, "description": "Random subsample of internal exons to shorten the run; 0 = all." },
                 "splice_profile_reference": { "type": "string", "description": "A group of the run (for example a histone H3 group) or a bigWig file, drawn as a second row under each target." },
+                "splice_profile_contigs": { "type": "string", "description": "Comma-separated contigs (for example Ad5) that each get one more profile over their unique splice sites, in splice_site_profile/<contig>/. The host profile is unchanged." },
                 "splice_profile_exclude_contigs": { "type": "string", "description": "Regular expression of contigs to leave out. Default: deseq2_exclude_contigs plus the viral contigs." },
                 "run_viral_genome_tracks": {
                     "type": "boolean",

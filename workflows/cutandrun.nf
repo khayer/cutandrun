@@ -170,7 +170,7 @@ include { SPIKEIN_QC                                     } from "../subworkflows
 include { BENCH_VALIDATION_LISTS                         } from "../subworkflows/local/bench_validation"
 include { PEAK_SIGNAL_REPLICATE_QC                       } from "../modules/local/python/peak_signal_replicate_qc"
 include { SPECIES_COMPOSITION                            } from "../modules/local/python/species_composition"
-include { VIRAL_WINDOW_DB_WF                              } from "../subworkflows/local/viral_window_db"
+include { VIRAL_CONTIG_WF                                 } from "../subworkflows/local/viral_window_db"
 
 /*
 ========================================================================================
@@ -408,6 +408,7 @@ workflow CUTANDRUN {
         ch_markduplicates_metrics = MARK_DUPLICATES_PICARD.out.metrics
         ch_software_versions      = ch_software_versions.mix(MARK_DUPLICATES_PICARD.out.versions)
     }
+    ch_markdup_bam_bai = ch_samtools_bam.join(ch_samtools_bai, by: 0)
     //EXAMPLE CHANNEL STRUCT: [[id:h3k27me3_R1, group:h3k27me3, replicate:1, single_end:false, is_control:false], [BAM]]
 
     // All-sample idxstats, snapshotted before DEDUPLICATE_PICARD narrows the
@@ -1581,15 +1582,13 @@ workflow CUTANDRUN {
         // Windowed differential coverage on viral contigs. Peak calls on a
         // small, saturated genome do not survive their own negative controls;
         // see claude/weitzman-jack/ad5_peak_calling_limit.md.
-        if (params.run_viral_window_db) {
-            if (!params.viral_db_contigs)   { error "run_viral_window_db needs --viral_db_contigs" }
-            if (!params.viral_db_container) { error "run_viral_window_db needs --viral_db_container (an image with edgeR)" }
-            VIRAL_WINDOW_DB_WF (
+        if (params.run_viral_window_db || params.run_virus_fixed_lambda) {
+            VIRAL_CONTIG_WF (
                 ch_samtools_bam.join(ch_samtools_bai, by: 0),
-                PREPARE_GENOME.out.fasta_index,
-                params.viral_db_contigs
+                ch_markdup_bam_bai,
+                PREPARE_GENOME.out.fasta_index
             )
-            ch_software_versions = ch_software_versions.mix(VIRAL_WINDOW_DB_WF.out.versions)
+            ch_software_versions = ch_software_versions.mix(VIRAL_CONTIG_WF.out.versions)
         }
 
         /*

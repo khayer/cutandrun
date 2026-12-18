@@ -2,7 +2,7 @@
 
 **Author:** Katharina E. Hayer (khayer)
 **Co-created with:** GitHub Copilot (Claude Sonnet 4.5) and Claude
-**Last updated:** 2026-12-14
+**Last updated:** 2026-12-17
 
 This document tracks custom modifications made to the nf-core/cutandrun pipeline (base: v3.2.2) for the Weitzman Lab.
 
@@ -13,6 +13,9 @@ below or a file under `docs/`.
 
 | Date | Change | Switch (default) | Details |
 |---|---|---|---|
+| 2026-12-17 | Fragment-size classes per genome, and the level of each class against the paired control, with a control-against-control null | `fragsize_classes`, `fragsize_index_key` (on with `run_fragsize_by_genome`) | [docs/FRAGSIZE_CLASSES.md](docs/FRAGSIZE_CLASSES.md) |
+| 2026-12-17 | Peak calling on a viral contig with its control-against-control and swapped nulls | `run_virus_fixed_lambda` (off) | [docs/VIRUS_FIXED_LAMBDA.md](docs/VIRUS_FIXED_LAMBDA.md) |
+| 2026-12-17 | Splice-site profile for viral contigs, over their unique splice sites | `splice_profile_contigs` (off; e.g. `Ad5`) | [docs/SPLICE_SITE_PROFILE.md](docs/SPLICE_SITE_PROFILE.md) |
 | 2026-12-14 | Signal across exon-intron junctions of internal exons (after Glaich et al. 2019, Fig. 1D); shown in the results page | `run_splice_site_profile` (on, with `run_bench_validation`) | [docs/SPLICE_SITE_PROFILE.md](docs/SPLICE_SITE_PROFILE.md) |
 | 2026-12-07 | Whole-genome tracks for the viral contigs; viral tracks and de novo motifs in the results page | `run_viral_genome_tracks` (on, with `run_bench_validation`) | [docs/VIRAL_GENOME_TRACKS.md](docs/VIRAL_GENOME_TRACKS.md) |
 | 2026-12-07 | Report reads MultiQC tables from the staged folder (fixes items missing on resumed runs) | fix | [docs/REPORTS.md](docs/REPORTS.md) |
@@ -393,6 +396,65 @@ and none is selected for carrying signal, and the optional reference
 (`--splice_profile_reference`, for example an H3 group) is a separate row and
 not a second y axis. The results page embeds the figures. Full description:
 [docs/SPLICE_SITE_PROFILE.md](docs/SPLICE_SITE_PROFILE.md).
+
+2026-12-17: `--splice_profile_contigs Ad5` adds one more profile per named
+contig in `splice_site_profile/<contig>/`, over every unique acceptor and donor
+of that contig. The host profile is unchanged. With tens of sites and
+overlapping windows these curves are a description, not a test.
+
+## Fragment size by class (2026-12-17)
+
+`PLOT_FRAGSIZE_BY_GENOME` 1.1.0 also runs `fragsize_classes.py` on the
+per-sample tables it already reads, so this costs no second pass over the BAMs.
+It writes `fragsize_classes.composition.tsv` (the share of each genome's
+fragments in each size class), `fragsize_classes.index.tsv` and
+`fragsize_classes.png` into `04_reporting/fragment_size_by_genome/`, and the QC
+page shows them.
+
+The index is (viral fragments of the class / host fragments) in a target over
+the same ratio in its paired control, reported under both host denominators:
+`idx_total` over all host fragments and `idx_sameclass` over host fragments of
+the same class. They can disagree, and when they do it is the host denominator
+that moved - in one run `idx_sameclass` read 1.28-1.61 at 1-120 bp while `idx_total` read
+0.88-0.98 for the same libraries.
+
+Every control group's replicates are also run against each other through the
+same formula, and that spread is drawn as a band behind each class: an index is
+not readable without it. One null pair is drawn as a line rather than a band,
+and the README says how many pairs the null rests on. Full description:
+[docs/FRAGSIZE_CLASSES.md](docs/FRAGSIZE_CLASSES.md).
+
+## Peak calling on a viral contig (2026-12-17)
+
+New optional step (`--run_virus_fixed_lambda`, off) that writes
+`04_reporting/virus_fixed_lambda/<contig>/`. MACS2 runs with the genome size
+set to the contig rather than to the whole combined reference, and - in the
+same step, not on request - with the two comparisons that have to stand beside
+it: a control group's replicates against each other, and the swapped call. A
+target region is reported only after every region the nulls returned has been
+subtracted, and the README carries a verdict saying what the nulls allow the
+run to claim.
+
+This is not a flag because the failure it catches is invisible without it. A
+virus-only re-call of this lab's Ad5 data raised the region count 8.5-fold and
+looked like recovered signal; two IgG replicates against each other then
+returned more regions than any real comparison in the experiment, and 14 of 18
+reproducible target regions were also called by IgG against IgG. When the
+nulls win, the verdict says so and points at `run_viral_window_db`, which
+counts windows and lets edgeR estimate replicate variation from the data.
+
+Contigs default to `species_composition_viral`; one the reference does not
+carry is skipped with a note rather than stopping the run. The results page
+draws the region counts itself, so the picture is there whether or not
+matplotlib is in the MACS2 image. Full description:
+[docs/VIRUS_FIXED_LAMBDA.md](docs/VIRUS_FIXED_LAMBDA.md).
+
+Two fixes went with it. `VIRAL_WINDOW_COUNTS` and the new module take the
+sample table as a FILE: interpolating it into a heredoc put a line at column 0
+in the script block, which stops Nextflow dedenting the block, so `versions.yml`
+kept its own `END_VERSIONS` line. And a stray comment fragment on the
+`viral_db_contrasts` line in `nextflow.config` was returned to
+`split_metagene_length_match_bin`, where it belongs.
 
 ## Whole-genome viral tracks (2026-12-07)
 
