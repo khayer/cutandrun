@@ -56,3 +56,4 @@ split_metagene/fig*
 *tar.gz
 *.patch
 
+apply_notes.md
