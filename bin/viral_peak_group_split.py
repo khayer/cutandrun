@@ -2,7 +2,7 @@
 # =============================================================================
 # viral_peak_group_split.py
 # Authors: Katharina E. Hayer, co-created with Claude (Opus 5)
-# Version: 1.3.0
+# Version: 1.4.0
 # Date:    2026-12-20
 #
 # Breaks the virus_fixed_lambda negative controls out PER TARGET GROUP.
@@ -279,6 +279,7 @@ def main():
 
     rng = random.Random(a.seed)
     rows = []
+    settled = {}
     print("\ncontig length %d bp   reciprocal threshold %.2f\n"
           % (a.contig_length, a.reciprocal))
     for g in sorted(pair):
@@ -352,6 +353,9 @@ def main():
                           "whatever the any-overlap")
                     print("       column says. Report both columns or neither.")
             print("    -> %s" % verdict)
+            useful = bool(perm and len(nv) and occ <= 0.4
+                          and (perm["p_any_hi"] < 0.05 or perm["p_rec_lo"] < 0.05))
+            settled.setdefault(g, []).append(useful)
             rows.append((g, len(tgt), lab, len(nv), occ, k_any, k_rec, exp,
                          p_any,
                          perm["exp_any"] if perm else float("nan"),
@@ -359,6 +363,12 @@ def main():
                          perm["exp_rec"] if perm else float("nan"),
                          perm["p_rec_hi"] if perm else float("nan"),
                          perm["p_rec_lo"] if perm else float("nan")))
+        if g in settled and not any(settled[g]):
+            print("  >> NOTHING IN THIS GROUP'S NEGATIVE SETS SETTLES IT. An empty")
+            print("     set cannot clear or condemn; a set covering a large share of")
+            print("     the contig has no power. Do not record this as an analysis")
+            print("     still to run - at this occupancy an overlap test on a small")
+            print("     contig cannot answer the question in either direction.")
         print()
 
     with open(a.out + ".tsv", "w") as fh:
@@ -375,7 +385,10 @@ def main():
           "than about 40%\nof the contig cannot clear or condemn anything.")
     print("An EMPTY negative set does not clear a group either. The test that "
           "can\nis the SWAPPED comparison for that group: control as target, "
-          "target as\ncontrol. A directional signal must not survive it.")
+          "target as\ncontrol. A directional signal must not survive it - but "
+          "read the\nper-group line above before chasing it, because a swapped "
+          "set that covers\nmuch of the contig has no power either, and then "
+          "there is nothing left\nto run.")
 
 
 if __name__ == "__main__":
