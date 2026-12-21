@@ -2,7 +2,7 @@
 # =============================================================================
 # viral_vplot.py
 # Authors: Katharina E. Hayer, co-created with Claude (Opus 5)
-# Version: 1.3.0
+# Version: 1.4.0
 # Date:    2026-12-21
 #
 # V-plots for a viral contig: fragment SIZE against fragment MIDPOINT, as a
@@ -28,6 +28,27 @@
 # shows a cloud pressed against the bottom of the panel, thinning as the
 # size-selection floor cuts in. An empty vertical band with no cloud below it
 # is loss, not protection.
+#
+# A DIAMOND LATTICE IS NOT A ROW OF PARTICLES (1.4.0, and the reason to read
+# this before showing anyone a zoomed panel). Fix one fragment END at cut site
+# x and vary the other: the midpoint moves half as fast as the size, so every
+# fragment sharing that end falls on a line of slope +2 (left end fixed) or -2
+# (right end fixed) in this plot. A DISCRETE set of preferred cut sites
+# therefore draws a criss-cross of such lines, and their intersections form a
+# regular diamond lattice of bright spots. Sites spaced p bp apart give a
+# lattice with period p in size and p/2 in position.
+#
+# That lattice is a statement about where the NUCLEASE CUTS, not about what is
+# bound. MNase has strong sequence preference, so the pattern can be entirely
+# sequence-encoded: Baumgartl et al found exactly this on Ad5 with protein-free
+# DNA. Positioned particles look different - a blob at ONE size, with V's, and
+# no diagonal criss-cross.
+#
+# So a regular bright-spot pattern in a zoom is cut-site structure until a
+# fragment-end control says otherwise. The control: take the 5' end positions
+# of all fragments in the window, for the target AND for IgG or a protein-free
+# sample, bin at 1 bp, and compare. If the same sites fire in both, the lattice
+# is the enzyme and the sequence, and any periodicity derived from it is too.
 #
 # COMPARING PANELS (1.3.0, and the reason this version exists). Up to 1.2.0
 # every panel carried its own colour scale and its own depth, so the rows of
@@ -201,7 +222,7 @@ def main():
                     help="seed for --match-depth, so a figure is reproducible")
     ap.add_argument("--no-end-triangle", action="store_true",
                     help="do not draw the geometric limit at the contig ends")
-    ap.add_argument("--version", action="version", version="1.3.0")
+    ap.add_argument("--version", action="version", version="1.4.0")
     ap.add_argument("--credit",
                     default="Katharina E. Hayer, co-created with Claude")
     a = ap.parse_args()
@@ -329,7 +350,10 @@ def main():
 
     foot = ("A vertical stripe at one size is a protected particle. A cloud "
             "pressed to the bottom is accessibility, not protection. An empty "
-            "band with nothing below it is loss.")
+            "band with nothing below it is loss. Diagonals of slope +/-2 are "
+            "fragments sharing one END, so a regular diamond lattice of bright "
+            "spots means a discrete set of preferred cut sites - the enzyme and "
+            "the sequence - not a row of positioned particles.")
     if show_env:
         foot += (" The dashed line is the geometric limit 2*min(p, L-p): above "
                  "it a midpoint cannot carry a fragment, so that triangle is "

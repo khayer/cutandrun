@@ -148,3 +148,31 @@ kept and 7.8x with them removed. A cheap check on whether that is PCR or
 coordinate collision: compare each library's duplicate rate on the host genome,
 where collisions are negligible. If host rates are similar and only the viral
 rates diverge, it is collision on a small saturated target, not amplification.
+
+## A diamond lattice is not a row of particles (1.4.0)
+
+This is the misreading most likely to be made from a zoomed panel, so it is
+worth stating in full.
+
+Fix one fragment **end** at cut site `x` and let the other end vary. The
+midpoint moves half as fast as the size, so every fragment sharing that end
+lies on a line of slope `+2` (left end fixed) or `-2` (right end fixed) in this
+plot. A **discrete** set of preferred cut sites therefore draws a criss-cross
+of such lines, and where they intersect you get a regular lattice of bright
+spots: period `p` in size, `p/2` in position, for sites `p` bp apart.
+
+That lattice says where the **nuclease cut**, not what was bound. MNase has
+strong sequence preference, and Baumgartl et al showed on Ad5 that periodicity
+can be sequence-encoded by running protein-free DNA. A genuinely positioned
+particle looks different: a blob at one size, with V's, and no diagonal
+criss-cross.
+
+**So treat a regular bright-spot pattern as cut-site structure until a
+fragment-end control says otherwise**, and be aware that any periodicity
+statistic computed from the same fragments inherits the same ambiguity.
+
+The control: take the 5' end positions of every fragment in the window, for the
+target and for IgG or a protein-free sample, bin at 1 bp, and compare. If the
+same sites fire in both, the lattice is the enzyme and the sequence.
+
+The figure footer now carries a short form of this warning on every panel.
