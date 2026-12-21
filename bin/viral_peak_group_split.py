@@ -2,7 +2,7 @@
 # =============================================================================
 # viral_peak_group_split.py
 # Authors: Katharina E. Hayer, co-created with Claude (Opus 5)
-# Version: 1.0.0
+# Version: 1.1.0
 # Date:    2026-12-20
 #
 # Breaks the virus_fixed_lambda negative controls out PER TARGET GROUP.
@@ -38,6 +38,19 @@
 #       --out group_split
 #
 #   viral_peak_group_split.py --list DIR      # show BED files and peak counts
+#
+# A --neg value may be SEVERAL comma-separated files, which are pooled into one
+# negative set. That is what the per-replicate swap files need: swap_<group>_R1,
+# _R2 and _R3 share one target BAM, so they cannot be reproducibility-filtered
+# against each other the way the real replicates can. Their UNION is the honest
+# negative set - any region the caller produces when target and control are
+# exchanged, in any replicate.
+#
+# SYMMETRY WARNING. Compare like with like. Passing one group's
+# .reproducible.clean.bed against another group's .reproducible.bed sets a
+# FILTERED count beside an UNFILTERED one, which is how an earlier pass
+# produced an "effectively 100%" empirical FDR that was not real. Use the same
+# file type for every group.
 # =============================================================================
 import argparse
 import glob
@@ -159,7 +172,23 @@ def main():
         die("--contig-length is required: the chance baseline depends on it")
 
     repro = {k: read_bed(v) for k, v in kv(a.repro, "repro").items()}
-    neg = {k: read_bed(v) for k, v in kv(a.neg, "neg").items()}
+    neg, neg_src = {}, {}
+    for k, v in kv(a.neg, "neg").items():
+        files = [x for x in v.split(",") if x]
+        iv = []
+        for f in files:
+            iv.extend(read_bed(f))
+        neg[k] = iv
+        neg_src[k] = files
+
+    # like-for-like check: mixing .clean.bed with .reproducible.bed compares a
+    # filtered count against an unfiltered one
+    kinds = {("clean" if ".clean." in v else "plain")
+             for v in kv(a.repro, "repro").values()}
+    if len(kinds) > 1:
+        die("the --repro files are not the same kind: one is a .clean.bed and "
+            "another is not. A filtered set beside an unfiltered one is not a "
+            "comparison. Use the same file type for every group.")
     pair = {k: [x for x in v.split(",") if x]
             for k, v in kv(a.pair, "pair").items()}
 
@@ -199,8 +228,10 @@ def main():
             elif occ > 0.4:
                 verdict = ("UNINTERPRETABLE - the negative set covers %.0f%% "
                            "of the contig" % (100 * occ))
-            print("  negative set %-14s %4d peaks, %5.1f%% of the contig"
-                  % (lab, len(nv), 100 * occ))
+            src = neg_src.get(lab, [])
+            pooled = (" (union of %d files)" % len(src)) if len(src) > 1 else ""
+            print("  negative set %-14s %4d peaks, %5.1f%% of the contig%s"
+                  % (lab, len(nv), 100 * occ, pooled))
             print("    overlap any        : %3d of %-3d   expected by chance "
                   "%.1f   binomial P(>=k) = %.3g"
                   % (k_any, len(tgt), exp, p_any))
