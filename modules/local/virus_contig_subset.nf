@@ -32,8 +32,15 @@
  * Use abs(tlen), never tlen, so both mates of a pair are kept or dropped
  * together. Filtering one mate leaves the other failing the -f 2 proper-pair
  * requirement downstream, which silently halves the input to the caller.
- * Always set ext.prefix too, or two fragment classes land on the same
- * publishDir path and the second overwrites the first.
+ *
+ * This process does not use ext.prefix; its outputs retain the sample-based
+ * filename. Run each fragment class with a distinct --outdir so downstream
+ * results from separate classes do not overwrite each other.
+ *
+ * The Python flags --frag-min / --frag-max on virus_fixed_lambda.py are for
+ * running the script standalone on unsubset BAMs. In the Nextflow path the
+ * BAMs this process hands on are already subset, so configure the filter here,
+ * not there.
  */
 process VIRUS_CONTIG_SUBSET {
     tag "${meta.id} ${contig}"

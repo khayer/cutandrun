@@ -12,8 +12,8 @@
 #        fragment classes thoroughly (fragsize_classes.py) and then ran every
 #        viral analysis on the unfiltered BAM, so the measurement and the
 #        calling never met. With these flags the whole real/null/swapped trio
-#        can be run once per fragment class, and the class is recorded in the
-#        output so two runs cannot be confused.
+#        can be run once per fragment class. Output filenames do not encode
+#        the fragment range, so use a separate --outdir for each class.
 #
 # Peak calling on ONE viral contig with the genome size set to that contig,
 # WITH the two comparisons that have to be run beside it:
