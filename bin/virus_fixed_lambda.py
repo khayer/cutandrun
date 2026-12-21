@@ -40,6 +40,27 @@
 # Settings follow Dremel and DeLuca 2019 for small viral genomes:
 # --nomodel --nolambda --call-summits -q 0.01 --keep-dup 1.
 #
+# ON --nolambda, AND HOW THIS DIFFERS FROM virus_only_peaks.sh. MACS2's local
+# lambda windows default to 1 kb and 10 kb. On Ad5 the 10 kb window is 27.8% of
+# the whole contig, so "local" background is most of the genome. There are two
+# ways out and this script takes the second:
+#   virus_only_peaks.sh 1.5.0  keeps local lambda and shrinks the windows to
+#                              --slocal gsize/50 --llocal gsize/10
+#   here                       --nolambda, which drops local lambda entirely,
+#                              leaving the global background from -g <contig>
+# --nolambda is the cleaner answer because it removes the window rather than
+# resizing it, but the two are different background models and comparing them
+# was the point of that script's peaks_default / peaks_tight pair. Pass
+# --slocal and --llocal to get that comparison back: either one switches
+# --nolambda off, because MACS2 IGNORES both when --nolambda is set.
+#
+# ALSO DIFFERENT: duplicates. virus_only_peaks.sh defaults to --keep-dup all,
+# matching the main pipeline MACS2 call; this script and the module default to
+# --keep-dup 1. Section 3 of ad5_peak_calling_limit.md tested both and the
+# region counts did not move (control-vs-control 23 either way), so no result
+# turns on it - but output from the two routes is not byte-identical and the
+# standalone virus_only_Ad5/ tree was produced with "all".
+#
 # Input BAMs must be the duplicate-MARKED ones for every sample, controls
 # included. The pipeline dedups controls only (dedup_target_reads = false), so
 # mixing markdup targets with dedup controls compares a library with its
@@ -52,7 +73,10 @@
 #   <contig>.specific.<group>.bed regions left after the nulls are subtracted
 #   <contig>.reproducible.<group>.bed pooled regions called in every replicate,
 #                                  before null subtraction
-#   <contig>.all_reps.<group>.bed those of them called in every replicate
+#   <contig>.all_reps.<group>.bed those of them that survive null subtraction
+#                                  (so NOT the input for an overlap test against
+#                                  the nulls - it would return zero by
+#                                  construction; use .reproducible.<group>.bed)
 #   <contig>.null_union.bed       every region any null call returned
 #   <contig>.peak_controls.png    region counts, real against null
 #   README.txt                    the verdict in words
@@ -68,7 +92,7 @@ import shutil
 import subprocess
 import sys
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 MIN_FONT = 12
 PURPLE = "#7A3E9D"
 GREEN = "#2E8B57"
@@ -246,8 +270,16 @@ def macs2(name, treat, ctrl, glen, a, workdir):
     if ctrl:
         cmd += ["-c"] + ctrl
     cmd += ["-f", a.format, "-g", str(glen), "-n", name, "--outdir", workdir,
-            "-q", str(a.qvalue), "--keep-dup", str(a.keep_dup),
-            "--nomodel", "--nolambda"]
+            "-q", str(a.qvalue), "--keep-dup", str(a.keep_dup), "--nomodel"]
+    # MACS2 ignores --slocal/--llocal when --nolambda is set, so asking for a
+    # local window has to turn --nolambda off rather than sit beside it.
+    if a.slocal or a.llocal:
+        if a.slocal:
+            cmd += ["--slocal", str(a.slocal)]
+        if a.llocal:
+            cmd += ["--llocal", str(a.llocal)]
+    else:
+        cmd.append("--nolambda")
     if a.call_summits:
         cmd.append("--call-summits")
     p = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -360,6 +392,13 @@ def main():
     ap.add_argument("--outdir", required=True)
     ap.add_argument("--qvalue", default="0.01")
     ap.add_argument("--keep-dup", default="1")
+    ap.add_argument("--slocal", type=int, default=0,
+                    help="MACS2 --slocal in bp. Setting either this or --llocal "
+                         "turns --nolambda OFF, because MACS2 ignores both when "
+                         "--nolambda is set. 0 leaves --nolambda in place. On a "
+                         "small contig a sensible pair is gsize/50 and gsize/10.")
+    ap.add_argument("--llocal", type=int, default=0,
+                    help="MACS2 --llocal in bp. See --slocal.")
     ap.add_argument("--min-mapq", type=int, default=0)
     ap.add_argument("--frag-min", type=int, default=0,
                     help="keep only pairs with abs(tlen) >= this, before any "
@@ -611,8 +650,16 @@ def write_readme(a, rows, summary, notes, glen=None):
         fh.write("virus_fixed_lambda.py %s, %s\n\n" % (VERSION, a.credit))
         if glen:
             fh.write("Genome size given to MACS2: %d bp (the contig, not the whole reference).\n" % glen)
-        fh.write("MACS2 callpeak -f %s --nomodel --nolambda%s -q %s --keep-dup %s\n\n"
-                 % (a.format, " --call-summits" if a.call_summits else "", a.qvalue, a.keep_dup))
+        lambda_args = []
+        if a.slocal:
+            lambda_args.extend(["--slocal", str(a.slocal)])
+        if a.llocal:
+            lambda_args.extend(["--llocal", str(a.llocal)])
+        lambda_desc = " ".join(lambda_args) if lambda_args else "--nolambda"
+        fh.write("MACS2 callpeak -f %s --nomodel %s%s -q %s --keep-dup %s\n\n"
+                 % (a.format, lambda_desc,
+                    " --call-summits" if a.call_summits else "",
+                    a.qvalue, a.keep_dup))
         fh.write("VERDICT\n  %s\n\n" % verdict(rows, summary))
         fh.write("What was run\n")
         fh.write("  real      each target group against its control group, pooled and per replicate\n")

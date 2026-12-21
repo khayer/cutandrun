@@ -559,11 +559,33 @@
                     "description": "MACS2 on each viral contig with the genome size set to that contig, run together with the control-against-control and swapped comparisons; a region is reported only after the nulls are subtracted.",
                     "help_text": "Output in 04_reporting/virus_fixed_lambda. Off by default. A peak call on a small genome at high coverage is only readable beside the comparisons that should return nothing - on this lab's Ad5 data two IgG replicates against each other gave more regions than any real comparison. See docs/VIRUS_FIXED_LAMBDA.md."
                 },
+                "run_viral_vplot": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Plot viral fragment size against fragment midpoint for each sample."
+                },
+                "viral_vplot_max_size": {
+                    "type": "integer",
+                    "default": 600,
+                    "description": "Maximum fragment size in bp shown in viral V-plots."
+                },
+                "viral_vplot_pos_bin": {
+                    "type": "integer",
+                    "default": 100,
+                    "description": "V-plot position bin width in bp."
+                },
+                "viral_vplot_size_bin": {
+                    "type": "integer",
+                    "default": 5,
+                    "description": "V-plot fragment-size bin width in bp."
+                },
                 "virus_peaks_contigs": { "type": "string", "description": "Comma-separated contigs for run_virus_fixed_lambda; empty means species_composition_viral." },
                 "virus_peaks_qvalue": { "type": "number", "default": 0.01, "description": "MACS2 -q for the viral peak call." },
                 "virus_peaks_keep_dup": { "type": "integer", "default": 1, "description": "MACS2 --keep-dup for the viral peak call, applied to target and control alike." },
                 "virus_peaks_min_mapq": { "type": "integer", "default": 0, "description": "MAPQ filter when a BAM is subset to the viral contig." },
                 "virus_peaks_min_fragments": { "type": "integer", "default": 200, "description": "A sample with fewer proper read pairs on the contig is left out of the viral peak call." },
+                "virus_peaks_slocal": { "type": "integer", "default": 0, "description": "MACS2 --slocal in bp. Any nonzero local window turns --nolambda off." },
+                "virus_peaks_llocal": { "type": "integer", "default": 0, "description": "MACS2 --llocal in bp. Any nonzero local window turns --nolambda off." },
                 "virus_peaks_slop": { "type": "integer", "default": 0, "description": "bp of tolerance when matching a called region to a null region." },
                 "run_viral_window_db": {
                     "type": "boolean",

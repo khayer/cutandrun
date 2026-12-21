@@ -1582,7 +1582,7 @@ workflow CUTANDRUN {
         // Windowed differential coverage on viral contigs. Peak calls on a
         // small, saturated genome do not survive their own negative controls;
         // see claude/weitzman-jack/ad5_peak_calling_limit.md.
-        if (params.run_viral_window_db || params.run_virus_fixed_lambda) {
+        if (params.run_viral_window_db || params.run_virus_fixed_lambda || params.run_viral_vplot) {
             VIRAL_CONTIG_WF (
                 ch_samtools_bam.join(ch_samtools_bai, by: 0),
                 ch_markdup_bam_bai,

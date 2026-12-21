@@ -1,7 +1,7 @@
 /*
  * Module: VIRUS_FIXED_LAMBDA
  * Authors: Katharina E. Hayer, co-created with Claude
- * Version: 1.1.0  |  Date: 2026-12-21
+ * Version: 1.2.0  |  Date: 2026-12-21
  *
  * MACS2 on one viral contig with the genome size set to that contig, and the
  * two comparisons that have to be run beside it: control against control, and
@@ -21,6 +21,16 @@
  *
  * The per-group negative-control split runs on this process's own peak
  * outputs, so the result table and the peak calls stay together.
+ *
+ * It is run on <contig>.reproducible.<group>.bed, the set called in every
+ * replicate BEFORE null subtraction, against <contig>.null_union.bed.
+ *
+ * It must not be run on .specific.<group>.bed or on .all_reps.<group>.bed.
+ * BOTH of those have already had null_union removed, so an overlap test
+ * against the nulls returns zero by construction - a test that can only pass.
+ * The name .all_reps is the trap here: it reads like "every replicate" but it
+ * is reproducible-minus-nulls. An earlier version of this module globbed it
+ * and would have reported a clean result on every run forever.
  *
  * Runs in the MACS2 image. matplotlib may be absent there, in which case the
  * tables and the verdict are still written and the results page draws the
@@ -76,6 +86,8 @@ process VIRUS_FIXED_LAMBDA {
         --pre-subset \\
         --qvalue ${params.virus_peaks_qvalue} \\
         --keep-dup ${params.virus_peaks_keep_dup} \\
+        --slocal ${params.virus_peaks_slocal} \\
+        --llocal ${params.virus_peaks_llocal} \\
         --min-fragments ${params.virus_peaks_min_fragments} \\
         --slop ${params.virus_peaks_slop} \\
         --outdir virus_fixed_lambda/${contig} \\

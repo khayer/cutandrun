@@ -115,9 +115,62 @@ length read from the reference index.
 | `<contig>.summary.tsv` | One row per target group: called, also called by a null, outside every null, and of those the ones in every replicate. |
 | `<contig>.comparisons.tsv` | Every MACS2 call with its class and region count. |
 | `<contig>.specific.<group>.bed` | Regions outside every null. |
-| `<contig>.all_reps.<group>.bed` | Those of them called in every replicate. |
+| `<contig>.reproducible.<group>.bed` | Regions called in every replicate, **before** null subtraction. This is the set an overlap test against the nulls must use. |
+| `<contig>.all_reps.<group>.bed` | The reproducible set **minus** `null_union`. Despite the name this is already null-subtracted: testing it against the nulls returns zero by construction. |
 | `<contig>.null_union.bed` | Every region any null call returned. |
+| `<contig>.group_split.txt` / `.tsv` | The per-group negative-control arithmetic, run inside this process (see below). |
 | `<contig>.peak_controls.png` / `.pdf` | Region counts, real against null. The results page draws the same counts itself, so the picture is there even if matplotlib is absent from the MACS2 image. |
+
+## The group split runs here, not afterwards
+
+`viral_peak_group_split.py` is called by this process on its own output, and
+publishes beside it. That coupling is deliberate. On 20 Dec 2026 the overlap
+between a target's reproducible regions and the nulls was computed separately,
+after the fact, against a binomial baseline that treats peaks as points. It put
+the chance expectation at 6.2 where random placement actually gives 12.0, and
+reported p = 0.005 for a result sitting at the mean of its own null. That number
+reached a project document and was quoted for three weeks as decisive evidence.
+
+So peak output and the arithmetic that says whether to believe it are not
+separable here. Reading the result:
+
+- **Compare the observed overlap with the permutation expectation, never with
+  the raw count.** On a 36 kb contig the null union routinely covers a third to
+  a half of the sequence, and peaks have width, so a high overlap is the default
+  rather than a finding.
+- **A negative set covering more than about 40% of the contig has no power**,
+  in either direction, and the output says so.
+- **An empty null union does not clear anything.** It means the nulls called
+  nothing. Whether the regions are real is settled by the region COUNTS in
+  `<contig>.summary.tsv` - two IgG replicates returning as many regions as a
+  real pulldown is the argument - and not by overlap at all.
+
+## Local lambda, and how this differs from virus_only_peaks.sh
+
+MACS2's local lambda windows default to 1 kb and 10 kb. On Ad5 the 10 kb window
+is 27.8% of the whole contig, so "local" background is most of the genome. Two
+ways out, and the pipeline takes the second:
+
+| route | how |
+|---|---|
+| `virus_only_peaks.sh` 1.5.0 (standalone, post-hoc) | keeps local lambda, shrinks the windows to `--slocal gsize/50 --llocal gsize/10` |
+| this module | `--nolambda`, dropping local lambda entirely, leaving the global background from `-g <contig length>` |
+
+`--nolambda` removes the window rather than resizing it, which is the cleaner
+answer. But the two are different background models, and comparing them was the
+point of that script's `peaks_default` / `peaks_tight` pair. Set
+`virus_peaks_slocal` and `virus_peaks_llocal` to get that comparison back -
+either one switches `--nolambda` off, because **MACS2 ignores both when
+`--nolambda` is set**. On Ad5 the script's pair is 719 and 3594.
+
+**Duplicates also differ.** `virus_only_peaks.sh` defaults to `--keep-dup all`,
+matching the main pipeline's MACS2 call; this module defaults to
+`virus_peaks_keep_dup = 1`. Section 3 of the lab's `ad5_peak_calling_limit.md`
+tested both and the region counts did not move - control-versus-control stayed
+at 23 either way - so no result turns on it. But output from the two routes is
+not byte-identical, and the standalone `virus_only_Ad5/` tree was produced with
+`all`, so it cannot be reproduced through this module without setting
+`--keep-dup all` explicitly.
 
 ## Running it by hand
 

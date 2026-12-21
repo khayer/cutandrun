@@ -33,6 +33,7 @@ include { VIRAL_WINDOW_COUNTS  } from "../../modules/local/viral_window_counts"
 include { VIRAL_WINDOW_DB      } from "../../modules/local/r/viral_window_db/main"
 include { VIRUS_CONTIG_SUBSET  } from "../../modules/local/virus_contig_subset"
 include { VIRUS_FIXED_LAMBDA   } from "../../modules/local/python/virus_fixed_lambda"
+include { VIRAL_VPLOT          } from "../../modules/local/python/viral_vplot"
 
 workflow VIRAL_CONTIG_WF {
     take:
@@ -51,8 +52,8 @@ workflow VIRAL_CONTIG_WF {
             error "run_viral_window_db needs --viral_db_container (an image with edgeR)"
         }
         def peak_contigs = params.virus_peaks_contigs ?: params.species_composition_viral
-        if (params.run_virus_fixed_lambda && !peak_contigs) {
-            error "run_virus_fixed_lambda needs --virus_peaks_contigs (or --species_composition_viral)"
+        if ((params.run_virus_fixed_lambda || params.run_viral_vplot) && !peak_contigs) {
+            error "Viral peak calling and V-plots need --virus_peaks_contigs (or --species_composition_viral)"
         }
         if (params.run_virus_fixed_lambda && !params.run_mark_dups) {
             error "run_virus_fixed_lambda needs run_mark_dups so targets and controls are both duplicate-marked"
@@ -84,21 +85,41 @@ workflow VIRAL_CONTIG_WF {
             .map { it[3] + '\n' }
             .collectFile(name: 'viral_sample_table.tsv')
 
-        // ---- MACS2 with a fixed lambda, and the nulls that make it readable ----
-        if (params.run_virus_fixed_lambda) {
+        // ---- contig-subset BAMs: shared by the fixed-lambda call and the V-plots --
+        // The subset runs if EITHER consumer is on. V-plots are on by default and
+        // the peak calling is not, so without the || the default path would do the
+        // subsetting for nobody - or, worse, the V-plots would silently not run.
+        if (params.run_virus_fixed_lambda || params.run_viral_vplot) {
             ch_peak_contigs = Channel.from(peak_contigs.split(',').collect { it.trim() }.findAll { it })
 
             VIRUS_CONTIG_SUBSET ( ch_markdup_bam_bai.combine(ch_peak_contigs), params.virus_peaks_min_mapq )
             ch_versions = ch_versions.mix(VIRUS_CONTIG_SUBSET.out.versions.first())
 
-            VIRUS_FIXED_LAMBDA (
-                VIRUS_CONTIG_SUBSET.out.bam
-                    .groupTuple(by: 0)
-                    .map { contig, bams, counts -> [ contig, bams.flatten(), counts.flatten() ] },
-                ch_fai_one,
-                ch_sample_table
-            )
-            ch_versions = ch_versions.mix(VIRUS_FIXED_LAMBDA.out.versions.first())
+            // ---- MACS2 with a fixed lambda, and the nulls that make it readable ----
+            if (params.run_virus_fixed_lambda) {
+                VIRUS_FIXED_LAMBDA (
+                    VIRUS_CONTIG_SUBSET.out.bam
+                        .groupTuple(by: 0)
+                        .map { contig, bams, counts -> [ contig, bams.flatten(), counts.flatten() ] },
+                    ch_fai_one,
+                    ch_sample_table
+                )
+                ch_versions = ch_versions.mix(VIRUS_FIXED_LAMBDA.out.versions.first())
+            }
+
+            // ---- V-plots: protection against over-fragmentation ----------------
+            // Grouped the same way, dropping the count files, which this step does
+            // not read. A process output can feed more than one consumer in DSL2,
+            // so grouping twice from the same .out is fine.
+            if (params.run_viral_vplot) {
+                VIRAL_VPLOT (
+                    VIRUS_CONTIG_SUBSET.out.bam
+                        .groupTuple(by: 0)
+                        .map { contig, bams, counts -> [ contig, bams.flatten() ] },
+                    ch_fai_one
+                )
+                ch_versions = ch_versions.mix(VIRAL_VPLOT.out.versions.first())
+            }
         }
 
         // ---- windowed differential coverage (edgeR) ----------------------------
