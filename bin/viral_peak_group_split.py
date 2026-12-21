@@ -2,7 +2,7 @@
 # =============================================================================
 # viral_peak_group_split.py
 # Authors: Katharina E. Hayer, co-created with Claude (Opus 5)
-# Version: 1.2.0
+# Version: 1.3.0
 # Date:    2026-12-20
 #
 # Breaks the virus_fixed_lambda negative controls out PER TARGET GROUP.
@@ -41,6 +41,19 @@
 # non-overlapping among themselves, and recomputes BOTH columns. The binomial
 # column is kept beside it as a cross-check; where they disagree, the
 # permutation is the one to believe.
+#
+# 1.3.0 THE VERDICT NOW COMES FROM THE PERMUTATION. In 1.2.0 the printed
+# verdict was still computed from the binomial, so the first real run printed
+# "CONTAMINATED - more overlap than chance (p = 0.00522)" directly underneath
+# a permutation line reading 12 observed against 12.0 expected. The binomial
+# was wrong and the verdict repeated it.
+#
+# WHAT "NO EXCESS OVERLAP" DOES NOT MEAN. It does not mean the peaks are real.
+# Whether a peak set reports occupancy is settled by the COUNTS - two IgG
+# replicates at 24 hpi give 23 peaks where real target-versus-control
+# comparisons give 15 to 21 - and that argument needs no overlap analysis at
+# all. This script measures whether the SAME REGIONS are being called, which
+# is a different and weaker question.
 #
 # Usage:
 #   viral_peak_group_split.py --contig-length 35938 \
@@ -282,24 +295,37 @@ def main():
             k_rec = overlaps(tgt, nv, a.reciprocal)
             exp = occ * len(tgt)
             p_any = binom_tail(k_any, len(tgt), occ)
-            verdict = ("NO INFORMATION - at this occupancy the overlap is "
-                       "what chance gives")
+            perm = permutation_null(tgt, nv, a.contig_length, a.reciprocal,
+                                    a.iterations, rng)
             if len(nv) == 0:
                 verdict = ("the negative set is EMPTY, so this test cannot "
                            "contaminate any peak. It also cannot clear them: "
                            "see the swapped comparison")
-            elif p_any < 0.05 and k_any > exp:
-                verdict = ("CONTAMINATED - more overlap than chance "
-                           "(p = %.3g)" % p_any)
-            elif occ > 0.4:
-                verdict = ("UNINTERPRETABLE - the negative set covers %.0f%% "
-                           "of the contig" % (100 * occ))
+            elif perm is None:
+                verdict = ("NO PERMUTATION BASELINE - the binomial alone "
+                           "treats peaks as points and understates chance. "
+                           "Do not read the columns above")
+            elif perm["p_any_hi"] < 0.05:
+                verdict = ("CONTAMINATED - more overlap than random placement "
+                           "gives (permutation p = %.3g)" % perm["p_any_hi"])
+            elif perm["p_rec_lo"] < 0.05:
+                verdict = ("peaks AVOID the negative set at %.0f%% reciprocal "
+                           "(permutation p = %.3g). Not contamination"
+                           % (100 * a.reciprocal, perm["p_rec_lo"]))
+            else:
+                verdict = ("NO EXCESS OVERLAP - observed %d against %.1f "
+                           "expected under random placement. The two sets are "
+                           "independently scattered, NOT the same regions. "
+                           "This says nothing about whether the peaks are "
+                           "real: that is settled by the peak COUNTS, not by "
+                           "overlap" % (k_any, perm["exp_any"]))
+            if occ > 0.4:
+                verdict += ("  [LOW POWER: the negative set covers %.0f%% of "
+                            "the contig]" % (100 * occ))
             src = neg_src.get(lab, [])
             pooled = (" (union of %d files)" % len(src)) if len(src) > 1 else ""
             print("  negative set %-14s %4d peaks, %5.1f%% of the contig%s"
                   % (lab, len(nv), 100 * occ, pooled))
-            perm = permutation_null(tgt, nv, a.contig_length, a.reciprocal,
-                                    a.iterations, rng)
             print("    overlap any        : %3d of %-3d   binomial expects "
                   "%.1f (P>=k %.3g)" % (k_any, len(tgt), exp, p_any))
             if perm:
