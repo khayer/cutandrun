@@ -87,6 +87,8 @@ import os
 import random
 import sys
 
+VERSION = "1.4.0"
+
 
 def die(m):
     sys.exit("ERROR: " + m)
@@ -230,6 +232,7 @@ def main():
                     help="permutation iterations for the chance baseline")
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--out", default="group_split")
+    ap.add_argument("--version", action="version", version=VERSION)
     a = ap.parse_args()
 
     if a.list:

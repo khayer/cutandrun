@@ -50,6 +50,8 @@
 #   <contig>.summary.tsv          one row per target group, nulls beside it
 #   <contig>.comparisons.tsv      every MACS2 call with its region count
 #   <contig>.specific.<group>.bed regions left after the nulls are subtracted
+#   <contig>.reproducible.<group>.bed pooled regions called in every replicate,
+#                                  before null subtraction
 #   <contig>.all_reps.<group>.bed those of them called in every replicate
 #   <contig>.null_union.bed       every region any null call returned
 #   <contig>.peak_controls.png    region counts, real against null
@@ -511,11 +513,14 @@ def main():
         rep_names = [r["comparison"] for r in rows
                      if r["class"] == "real" and re.match(re.escape(g) + r" R\d+ vs ", r["comparison"])]
         if rep_names:
-            all_reps = [r for r in specific
-                        if all(overlaps(r, regions_of[n], a.slop) for n in rep_names)]
+            reproducible = [r for r in pooled
+                            if all(overlaps(r, regions_of[n], a.slop) for n in rep_names)]
         else:
-            all_reps = []
+            reproducible = []
+        all_reps = [r for r in reproducible if not overlaps(r, null_union, a.slop)]
         write_bed(os.path.join(a.outdir, "%s.specific.%s.bed" % (a.contig, g)), specific, g + "_specific")
+        write_bed(os.path.join(a.outdir, "%s.reproducible.%s.bed" % (a.contig, g)),
+                  reproducible, g + "_reproducible")
         write_bed(os.path.join(a.outdir, "%s.all_reps.%s.bed" % (a.contig, g)), all_reps, g + "_all_reps")
         summary.append({"group": g, "control": ctrl_of_group.get(g, ""),
                         "n_replicates": len(rep_names),
