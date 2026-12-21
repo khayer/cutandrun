@@ -38,6 +38,18 @@ number printed in every report eventually gets quoted without its control.
 Colour is `log10(pairs + 1)`, **not** column-normalised. Normalising per column
 would hide exactly the depletion the plot exists to adjudicate.
 
+## Duplicates
+
+By default the workflow writes two matching sets of plots: one retaining
+duplicate-marked reads (`<contig>.vplot.{png,pdf}`) and one excluding flag 1024
+(`<contig>.vplot.nodups.{png,pdf}`). On saturated viral contigs, duplicate
+stacks can resemble a positioned particle, so compare both: a stripe retained in
+both may be structure; one that disappears when duplicates are removed may be
+amplification. Neither panel alone is decisive.
+
+Set `viral_vplot_both = false` to write only the duplicates-kept plots. For a
+standalone duplicates-removed plot, pass `--drop-dups`.
+
 ## Inputs and outputs
 
 Takes the per-contig subset BAMs from `VIRUS_CONTIG_SUBSET` and the reference
@@ -54,6 +66,7 @@ a contig this reference does not carry.
 | param | default | what it does |
 |---|---|---|
 | `run_viral_vplot` | `true` | |
+| `viral_vplot_both` | `true` | Also write the duplicates-removed plot pair. |
 | `viral_vplot_max_size` | `600` | upper fragment size drawn, bp |
 | `viral_vplot_pos_bin` | `100` | bp per column |
 | `viral_vplot_size_bin` | `5` | bp per row |

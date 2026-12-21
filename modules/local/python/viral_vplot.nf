@@ -1,7 +1,7 @@
 /*
  * Module: VIRAL_VPLOT
  * Authors: Katharina E. Hayer, co-created with Claude
- * Version: 1.0.0  |  Date: 2026-12-21
+ * Version: 1.1.0  |  Date: 2026-12-21
  *
  * V-plots for a viral contig: fragment SIZE against fragment MIDPOINT, one
  * panel per sample. Output: 04_reporting/viral_vplot.
@@ -23,6 +23,15 @@
  * It is cheap, it reads the contig-subset BAMs that already exist, and it
  * produces a figure rather than a number - so unlike a periodicity statistic
  * it cannot be quoted out of its own context.
+ *
+ * 1.1.0 WRITES TWO PANELS, with duplicates kept and removed. On a saturated
+ * viral contig this is not optional: the Ad5 arm of the C14 run is 53%
+ * duplicates and the GFP-vs-33K run is 81% at about 18,000x. A coordinate
+ * duplicate stack is many pairs at one (start, length), which draws a point
+ * mass indistinguishable from a tightly positioned particle - so the plot could
+ * manufacture the very artifact it exists to detect. A stripe present in both
+ * panels is structure; one that vanishes is amplification. Set
+ * viral_vplot_both = false to write only the duplicates-kept panel.
  */
 process VIRAL_VPLOT {
     tag "$contig"
@@ -73,6 +82,19 @@ process VIRAL_VPLOT {
         --size-bin ${params.viral_vplot_size_bin} \\
         --out viral_vplot/${contig}.vplot \\
         ${args}
+
+    if [ "${params.viral_vplot_both}" = "true" ]; then
+        python ${workflow.projectDir}/bin/viral_vplot.py \\
+            --bam subset/*.bam \\
+            --contig ${contig} \\
+            --contig-length "\${GLEN}" \\
+            --max-size ${params.viral_vplot_max_size} \\
+            --pos-bin ${params.viral_vplot_pos_bin} \\
+            --size-bin ${params.viral_vplot_size_bin} \\
+            --drop-dups \\
+            --out viral_vplot/${contig}.vplot.nodups \\
+            ${args}
+    fi
 
     cat <<-END_VERSIONS > versions.yml
     "${task.process}":

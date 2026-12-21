@@ -2,7 +2,7 @@
 # =============================================================================
 # viral_vplot.py
 # Authors: Katharina E. Hayer, co-created with Claude (Opus 5)
-# Version: 1.1.0
+# Version: 1.2.0
 # Date:    2026-12-21
 #
 # V-plots for a viral contig: fragment SIZE against fragment MIDPOINT, as a
@@ -30,6 +30,19 @@
 # shows a cloud pressed against the bottom of the panel, thinning as the
 # size-selection floor cuts in. An empty vertical band with no cloud below it
 # is loss, not protection.
+#
+# DUPLICATES (1.2.0, and read this before trusting any panel). The filter is
+# -F 2304, which drops secondary and supplementary reads but NOT duplicates
+# (flag 1024). On a saturated viral contig that matters more than anywhere else
+# in this pipeline: the Ad5 arm of the C14 run is 53% duplicates and the
+# GFP-vs-33K run is 81% on the viral contig at about 18,000x. A coordinate
+# duplicate stack is many pairs at ONE (start, length), which draws a point mass
+# on a V-plot - visually identical to a tightly positioned protected particle.
+# So the plot could manufacture exactly the artifact it exists to detect.
+#
+# --drop-dups adds -F 1024 and should be run as a PAIR with the default. A
+# stripe present in both is structure; one that vanishes when duplicates go is
+# amplification. Neither panel alone answers it.
 #
 # READS BAMs VIA PYSAM WHERE THE samtools CLI IS ABSENT (1.1.0). The module runs
 # in the pygenometracks image, which carries matplotlib, numpy and pysam but no
@@ -60,7 +73,7 @@ def die(msg):
     sys.exit("ERROR: " + msg)
 
 
-def pairs_pysam(bam, contig, min_mapq, max_size):
+def pairs_pysam(bam, contig, min_mapq, max_size, drop_dups=False):
     """(midpoint, size) via pysam, for images with no samtools binary."""
     import pysam
     mids, sizes = [], []
@@ -72,14 +85,16 @@ def pairs_pysam(bam, contig, min_mapq, max_size):
         except ValueError:
             pysam.index(bam)                    # no .bai beside the subset BAM
             with pysam.AlignmentFile(bam, "rb") as fh2:
-                return _collect(fh2.fetch(contig), min_mapq, max_size)
-        return _collect(it, min_mapq, max_size)
+                return _collect(fh2.fetch(contig), min_mapq, max_size, drop_dups)
+        return _collect(it, min_mapq, max_size, drop_dups)
 
 
-def _collect(it, min_mapq, max_size):
+def _collect(it, min_mapq, max_size, drop_dups=False):
     mids, sizes = [], []
     for r in it:
         if not r.is_proper_pair or r.is_secondary or r.is_supplementary:
+            continue
+        if drop_dups and r.is_duplicate:
             continue
         if min_mapq and r.mapping_quality < min_mapq:
             continue
@@ -91,14 +106,14 @@ def _collect(it, min_mapq, max_size):
     return np.array(mids, dtype=np.int64), np.array(sizes, dtype=np.int64)
 
 
-def pairs(bam, contig, min_mapq, max_size, samtools):
+def pairs(bam, contig, min_mapq, max_size, samtools, drop_dups=False):
     """(midpoint, size) for every proper pair on the contig."""
     if shutil.which(samtools) is None:
         try:
-            return pairs_pysam(bam, contig, min_mapq, max_size)
+            return pairs_pysam(bam, contig, min_mapq, max_size, drop_dups)
         except ImportError:
             die("neither the %s binary nor pysam is available" % samtools)
-    cmd = [samtools, "view", "-f", "2", "-F", "2304"]
+    cmd = [samtools, "view", "-f", "2", "-F", "3328" if drop_dups else "2304"]
     if min_mapq:
         cmd += ["-q", str(min_mapq)]
     cmd += [bam, contig]
@@ -142,7 +157,13 @@ def main():
     ap.add_argument("--region", default="",
                     help="start:end in bp, to zoom one region such as psi")
     ap.add_argument("--samtools", default="samtools")
-    ap.add_argument("--version", action="version", version="1.1.0")
+    ap.add_argument("--drop-dups", action="store_true",
+                    help="also drop flag 1024. Run this AS A PAIR with the "
+                         "default: a stripe in both panels is structure, one "
+                         "that vanishes is amplification. On a viral contig at "
+                         "80 percent duplicates the default panel alone is not "
+                         "interpretable.")
+    ap.add_argument("--version", action="version", version="1.2.0")
     ap.add_argument("--credit",
                     default="Katharina E. Hayer, co-created with Claude")
     a = ap.parse_args()
@@ -168,7 +189,8 @@ def main():
 
     for i, bam in enumerate(a.bam):
         ax = axes[i][0]
-        mids, sizes = pairs(bam, a.contig, a.min_mapq, a.max_size, a.samtools)
+        mids, sizes = pairs(bam, a.contig, a.min_mapq, a.max_size, a.samtools,
+                            a.drop_dups)
         keep = (mids >= lo) & (mids < hi)
         mids, sizes = mids[keep], sizes[keep]
         label = os.path.basename(bam).replace(".bam", "")
@@ -195,7 +217,9 @@ def main():
         cb.ax.tick_params(labelsize=6, colors=MUTED)
 
     axes[-1][0].set_xlabel("%s position (bp)" % a.contig, fontsize=8, color=INK)
-    fig.suptitle("V-plots on %s: fragment size against midpoint" % a.contig,
+    fig.suptitle("V-plots on %s: fragment size against midpoint%s"
+                 % (a.contig, "  [duplicates removed]" if a.drop_dups
+                    else "  [duplicates KEPT]"),
                  fontsize=11, color=INK, x=0.012, ha="left")
     fig.text(0.012, 0.004,
              "A vertical stripe at one size is a protected particle. A cloud "

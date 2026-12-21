@@ -564,6 +564,11 @@
                     "default": true,
                     "description": "Plot viral fragment size against fragment midpoint for each sample."
                 },
+                "viral_vplot_both": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Write both duplicates-kept and duplicates-removed viral V-plots."
+                },
                 "viral_vplot_max_size": {
                     "type": "integer",
                     "default": 600,
