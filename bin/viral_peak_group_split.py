@@ -87,6 +87,7 @@ import os
 import random
 import sys
 
+
 VERSION = "1.4.0"
 
 
@@ -231,8 +232,8 @@ def main():
     ap.add_argument("--iterations", type=int, default=2000,
                     help="permutation iterations for the chance baseline")
     ap.add_argument("--seed", type=int, default=42)
-    ap.add_argument("--out", default="group_split")
     ap.add_argument("--version", action="version", version=VERSION)
+    ap.add_argument("--out", default="group_split")
     a = ap.parse_args()
 
     if a.list:
