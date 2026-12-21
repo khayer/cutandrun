@@ -2,7 +2,7 @@
 # =============================================================================
 # viral_vplot.py
 # Authors: Katharina E. Hayer, co-created with Claude (Opus 5)
-# Version: 1.2.0
+# Version: 1.3.0
 # Date:    2026-12-21
 #
 # V-plots for a viral contig: fragment SIZE against fragment MIDPOINT, as a
@@ -20,9 +20,7 @@
 #
 # plot_fragsize_by_genome.py gives the MARGINAL size distribution, summed over
 # position. This is the JOINT distribution, and only the joint one answers the
-# question. For the FLAG 33K run the open case is the psi end of Ad5, which is
-# the least enriched window of those measured (5.5x against 6.4 to 8.2x) and
-# currently un-adjudicated between (a) and (b).
+# question.
 #
 # READING ONE. A protected particle of size S centred at position p draws a
 # vertical stripe at size ~S over p, and partial digestion products draw the
@@ -31,18 +29,45 @@
 # size-selection floor cuts in. An empty vertical band with no cloud below it
 # is loss, not protection.
 #
-# DUPLICATES (1.2.0, and read this before trusting any panel). The filter is
-# -F 2304, which drops secondary and supplementary reads but NOT duplicates
-# (flag 1024). On a saturated viral contig that matters more than anywhere else
-# in this pipeline: the Ad5 arm of the C14 run is 53% duplicates and the
-# GFP-vs-33K run is 81% on the viral contig at about 18,000x. A coordinate
-# duplicate stack is many pairs at ONE (start, length), which draws a point mass
-# on a V-plot - visually identical to a tightly positioned protected particle.
-# So the plot could manufacture exactly the artifact it exists to detect.
+# COMPARING PANELS (1.3.0, and the reason this version exists). Up to 1.2.0
+# every panel carried its own colour scale and its own depth, so the rows of
+# the figure could NOT be compared by eye - which is the first thing anyone
+# does with a stack of rows. On the GFP-vs-33K run the target panels held about
+# eight times the pairs of the control panels and topped out at log10 = 2.0
+# against 1.4, so 33K looked denser than GFP partly because it simply had more
+# data. Two flags fix it, and they are independent:
+#   --shared-scale  one colour scale across every panel, so equal colour means
+#                   equal count. Use it for any cross-sample claim.
+#   --match-depth N randomly thin every panel to N pairs (or "auto" for the
+#                   smallest panel). Use it when the depths differ severalfold.
+# Within a single panel neither flag is needed: positional structure reads
+# correctly either way.
+#
+# THE TRIANGLE AT EACH CONTIG END IS GEOMETRY, NOT BIOLOGY (1.3.0). A fragment
+# of size S has its midpoint at least S/2 from either end, so a midpoint at
+# position p admits nothing larger than 2 * min(p, L - p). Everything above
+# that line is EMPTY BY CONSTRUCTION. On a 36 kb whole-genome panel the
+# triangle is 300 bp wide and invisible; on a --region 0:3000 zoom it covers
+# the first tenth of the panel and looks exactly like a real rise in signal off
+# the genome end. The line is now drawn, dashed, wherever it enters the panel.
+#
+# DUPLICATES (1.2.0, and read this before trusting any panel). The default
+# filter is -F 2304, which drops secondary and supplementary reads but NOT
+# duplicates (flag 1024). On a saturated viral contig that matters more than
+# anywhere else in this pipeline: on the GFP-vs-33K run the 33K arm is 81%
+# duplicates on Ad5 while the GFP arm is 19%, so the duplicates are not a
+# constant that cancels between target and control. A coordinate duplicate
+# stack is many pairs at ONE (start, length), which draws a point mass on a
+# V-plot - visually identical to a tightly positioned protected particle. So
+# the plot could manufacture exactly the artifact it exists to detect.
 #
 # --drop-dups adds -F 1024 and should be run as a PAIR with the default. A
 # stripe present in both is structure; one that vanishes when duplicates go is
-# amplification. Neither panel alone answers it.
+# amplification. Neither panel alone answers it. Note also that on a 36 kb
+# contig at high viral copy number a coordinate duplicate is NOT proof of PCR:
+# two independent genome copies cut at the same preferred MNase site are
+# indistinguishable from an amplified molecule without UMIs. The honest reading
+# is that the kept panel is an upper bound and the dropped panel a lower one.
 #
 # READS BAMs VIA PYSAM WHERE THE samtools CLI IS ABSENT (1.1.0). The module runs
 # in the pygenometracks image, which carries matplotlib, numpy and pysam but no
@@ -53,7 +78,8 @@
 # Usage:
 #   viral_vplot.py --bam a.bam [b.bam ...] --contig Ad5 --contig-length 35938 \
 #       --out vplot [--max-size 600] [--pos-bin 100] [--size-bin 5] \
-#       [--min-mapq 20] [--region 0:3000]
+#       [--min-mapq 20] [--region 0:3000] [--drop-dups] \
+#       [--shared-scale] [--match-depth auto|N] [--seed 0]
 # =============================================================================
 import argparse
 import os
@@ -163,13 +189,37 @@ def main():
                          "that vanishes is amplification. On a viral contig at "
                          "80 percent duplicates the default panel alone is not "
                          "interpretable.")
-    ap.add_argument("--version", action="version", version="1.2.0")
+    ap.add_argument("--shared-scale", action="store_true",
+                    help="one colour scale across every panel, so equal colour "
+                         "means equal count. Required for any claim that "
+                         "compares one panel with another.")
+    ap.add_argument("--match-depth", default="",
+                    help="randomly thin every panel to the same number of "
+                         "pairs: an integer, or 'auto' for the smallest panel. "
+                         "Use when depths differ severalfold.")
+    ap.add_argument("--seed", type=int, default=0,
+                    help="seed for --match-depth, so a figure is reproducible")
+    ap.add_argument("--no-end-triangle", action="store_true",
+                    help="do not draw the geometric limit at the contig ends")
+    ap.add_argument("--version", action="version", version="1.3.0")
     ap.add_argument("--credit",
                     default="Katharina E. Hayer, co-created with Claude")
     a = ap.parse_args()
 
     if a.contig_length <= 0 or a.max_size <= 0 or a.pos_bin <= 0 or a.size_bin <= 0:
         ap.error("--contig-length, --max-size, --pos-bin, and --size-bin must be positive")
+
+    target_n = None
+    if a.match_depth:
+        if a.match_depth.lower() == "auto":
+            target_n = "auto"
+        else:
+            try:
+                target_n = int(a.match_depth)
+            except ValueError:
+                die("--match-depth must be an integer or 'auto'")
+            if target_n < 50:
+                die("--match-depth below 50 pairs cannot carry a panel")
 
     lo, hi = 0, a.contig_length
     if a.region:
@@ -183,33 +233,83 @@ def main():
     pos_edges = np.arange(lo, hi + a.pos_bin, a.pos_bin)
     size_edges = np.arange(0, a.max_size + a.size_bin, a.size_bin)
 
-    n = len(a.bam)
-    fig, axes = plt.subplots(n, 1, figsize=(11.0, 2.6 * n + 1.2), squeeze=False)
-    any_data = False
-
-    for i, bam in enumerate(a.bam):
-        ax = axes[i][0]
+    # ---- pass 1: read every BAM, so depth matching and a shared colour scale
+    # can both be decided from the full set before anything is drawn
+    labels, data = [], []
+    for bam in a.bam:
         mids, sizes = pairs(bam, a.contig, a.min_mapq, a.max_size, a.samtools,
                             a.drop_dups)
         keep = (mids >= lo) & (mids < hi)
-        mids, sizes = mids[keep], sizes[keep]
-        label = os.path.basename(bam).replace(".bam", "")
-        if len(mids) < 50:
-            ax.text(0.5, 0.5, "%s: only %d pairs on %s" % (label, len(mids), a.contig),
+        labels.append(os.path.basename(bam).replace(".bam", ""))
+        data.append((mids[keep].astype(np.int32), sizes[keep].astype(np.int32)))
+
+    counts = [len(m) for m, _ in data]
+    usable = [c for c in counts if c >= 50]
+    if target_n is not None and not usable:
+        die("--match-depth needs at least one panel with 50 pairs")
+    if target_n == "auto":
+        target_n = min(usable)
+    elif target_n is not None and target_n > min(usable):
+        die("--match-depth %d exceeds the smallest usable panel (%d pairs); "
+            "use 'auto' or a smaller value" % (target_n, min(usable)))
+
+    # ---- pass 2: thin, histogram, and find the common colour ceiling
+    rng = np.random.default_rng(a.seed)
+    thinned, mats = [], []
+    for (mids, sizes), c in zip(data, counts):
+        n_used = c
+        if target_n is not None and c > target_n:
+            idx = rng.choice(c, size=target_n, replace=False)
+            mids, sizes = mids[idx], sizes[idx]
+            n_used = target_n
+        thinned.append(n_used)
+        if n_used < 50:
+            mats.append(None)
+            continue
+        H, _, _ = np.histogram2d(mids, sizes, bins=[pos_edges, size_edges])
+        mats.append(np.log10(H.T + 1.0))
+
+    vmax = None
+    if a.shared_scale:
+        tops = [M.max() for M in mats if M is not None]
+        if tops:
+            vmax = max(tops)
+
+    # ---- pass 3: draw
+    n = len(a.bam)
+    fig, axes = plt.subplots(n, 1, figsize=(11.0, 2.6 * n + 1.4), squeeze=False)
+    any_data = False
+
+    xs = np.linspace(lo, hi, 2000)
+    env = 2.0 * np.minimum(xs, a.contig_length - xs)
+    show_env = (not a.no_end_triangle) and bool((env < a.max_size).any())
+
+    for i, (label, M) in enumerate(zip(labels, mats)):
+        ax = axes[i][0]
+        if M is None:
+            ax.text(0.5, 0.5, "%s: only %d pairs on %s"
+                    % (label, thinned[i], a.contig),
                     ha="center", va="center", transform=ax.transAxes,
                     fontsize=9, color=MUTED)
             ax.set_xticks([]); ax.set_yticks([])
             continue
         any_data = True
-        H, _, _ = np.histogram2d(mids, sizes, bins=[pos_edges, size_edges])
         # per-column normalisation would hide exactly the depletion we are
         # looking for, so the colour is counts on a log scale instead
-        im = ax.imshow(np.log10(H.T + 1.0), origin="lower", aspect="auto",
-                       cmap="magma",
+        im = ax.imshow(M, origin="lower", aspect="auto", cmap="magma",
+                       vmin=0.0, vmax=vmax,
                        extent=[pos_edges[0], pos_edges[-1],
                                size_edges[0], size_edges[-1]])
+        if show_env:
+            # stop the line where it leaves the panel, rather than clamping it
+            # to the top edge, which would draw a spurious horizontal rule
+            ax.plot(xs, np.where(env < a.max_size, env, np.nan), ls="--",
+                    lw=0.8, color="#7FD4FF", alpha=0.9)
+        ax.set_xlim(pos_edges[0], pos_edges[-1])
+        ax.set_ylim(size_edges[0], size_edges[-1])
         ax.set_ylabel("fragment size (bp)", fontsize=8, color=INK)
-        ax.set_title("%s   (%d pairs)" % (label, len(mids)),
+        extra = "" if thinned[i] == counts[i] else " of %d" % counts[i]
+        ax.set_title("%s   (%d pairs%s)" % (label, thinned[i], extra),
                      fontsize=9, color=INK, loc="left")
         ax.tick_params(labelsize=7, colors=MUTED)
         cb = fig.colorbar(im, ax=ax, pad=0.01)
@@ -217,19 +317,41 @@ def main():
         cb.ax.tick_params(labelsize=6, colors=MUTED)
 
     axes[-1][0].set_xlabel("%s position (bp)" % a.contig, fontsize=8, color=INK)
-    fig.suptitle("V-plots on %s: fragment size against midpoint%s"
-                 % (a.contig, "  [duplicates removed]" if a.drop_dups
-                    else "  [duplicates KEPT]"),
+
+    tags = ["duplicates removed" if a.drop_dups else "duplicates KEPT"]
+    if a.shared_scale:
+        tags.append("one colour scale")
+    if target_n is not None:
+        tags.append("thinned to %d pairs" % target_n)
+    fig.suptitle("V-plots on %s: fragment size against midpoint  [%s]"
+                 % (a.contig, "; ".join(tags)),
                  fontsize=11, color=INK, x=0.012, ha="left")
-    fig.text(0.012, 0.004,
-             "A vertical stripe at one size is a protected particle. A cloud "
-             "pressed to the bottom is accessibility, not protection. An empty "
-             "band with nothing below it is loss.   " + a.credit,
-             fontsize=6.5, color=GREY)
-    fig.tight_layout(rect=[0, 0.02, 1, 0.97])
+
+    foot = ("A vertical stripe at one size is a protected particle. A cloud "
+            "pressed to the bottom is accessibility, not protection. An empty "
+            "band with nothing below it is loss.")
+    if show_env:
+        foot += (" The dashed line is the geometric limit 2*min(p, L-p): above "
+                 "it a midpoint cannot carry a fragment, so that triangle is "
+                 "empty by construction, not by biology.")
+    if not a.shared_scale:
+        foot += (" Colour scales are PER PANEL: compare within a panel, never "
+                 "between them. Re-run with --shared-scale to compare.")
+    fig.text(0.012, 0.004, foot + "   " + a.credit, fontsize=6.5, color=GREY,
+             wrap=True)
+    fig.tight_layout(rect=[0, 0.03, 1, 0.97])
     for ext in ("png", "pdf"):
         fig.savefig("%s.%s" % (a.out, ext), dpi=160)
+
     print("Wrote %s.png and %s.pdf" % (a.out, a.out))
+    print("contig %s  region %d:%d  %s%s%s"
+          % (a.contig, lo, hi,
+             "duplicates removed" if a.drop_dups else "duplicates kept",
+             "  shared colour scale" if a.shared_scale else "",
+             "  thinned to %d" % target_n if target_n is not None else ""))
+    for label, c, t in zip(labels, counts, thinned):
+        print("  %-40s %9d pairs%s"
+              % (label, t, "" if t == c else "  (of %d)" % c))
     if not any_data:
         sys.stderr.write("NOTE: no sample had at least 50 proper pairs on %s; "
                          "the plots contain per-sample counts only\n" % a.contig)

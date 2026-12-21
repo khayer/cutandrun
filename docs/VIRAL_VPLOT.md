@@ -92,3 +92,59 @@ python3 bin/viral_vplot.py \
 python3 bin/viral_vplot.py --bam <BAMs> --contig Ad5 \
     --contig-length 35938 --region 0:3000 --pos-bin 25 --out vplot_psi
 ```
+
+## Comparing one panel with another (1.3.0)
+
+Up to 1.2.0 each panel carried its own colour scale and its own depth. A stack
+of rows invites exactly the comparison that setup cannot support, and on the
+GFP-vs-33K run it was actively misleading: the 33K panels held about eight
+times the pairs of the GFP panels after deduplication and topped out at
+log10 = 2.0 against 1.4, so 33K looked denser partly because it had more data.
+
+Two independent flags fix it.
+
+| flag | param | default | what it does |
+|---|---|---|---|
+| `--shared-scale` | `viral_vplot_shared_scale` | `true` | one colour scale across every panel, so equal colour means equal count |
+| `--match-depth auto\|N` | `viral_vplot_match_depth` | `''` (off) | randomly thin usable panels to the same number of pairs; `auto` uses the smallest panel, and an explicit N cannot exceed it |
+| `--seed N` | - | `0` | seed for the thinning, so the figure is reproducible |
+
+Shared scale is on by default because it costs nothing. Depth matching is off
+by default because it discards data: within a single panel the positional
+structure reads correctly at full depth and needs no thinning. Turn it on when
+the depths differ severalfold **and** the claim is a comparison between rows.
+
+Without `--shared-scale` the figure footer now says so in as many words, so a
+panel-to-panel comparison cannot be made from the figure by accident.
+
+## The triangle at each contig end is geometry (1.3.0)
+
+A fragment of size `S` has its midpoint at least `S/2` from either end, so a
+midpoint at position `p` admits nothing larger than `2 * min(p, L - p)`.
+Everything above that line is empty by construction.
+
+On a 36 kb whole-genome panel the triangle is 300 bp wide and invisible. On a
+`--region 0:3000` zoom it covers the first tenth of the panel, and the signal
+rising off the genome end looks like a real gradient in protection. It is not.
+The limit is now drawn as a dashed line wherever it enters the panel;
+`--no-end-triangle` suppresses it.
+
+Note that the Ad5 genome ends carry terminal protein covalently attached, so
+there may be a real accessibility gradient there as well. The dashed line says
+only how much of the apparent one cannot be biology.
+
+## Duplicates on a small, high-copy contig
+
+`--drop-dups` is not simply the honest panel. On a 36 kb contig at high viral
+copy number, two independent genome copies cut at the same preferred MNase site
+are indistinguishable from one amplified molecule without UMIs. The
+duplicates-kept panel is an upper bound on signal and the duplicates-removed
+panel a lower one.
+
+The duplicate rate is also not a constant that cancels between target and
+control. On the GFP-vs-33K run the 33K arm is 81% duplicates on Ad5 and the GFP
+arm is 19%, which is why the target-over-control ratio is 33x with duplicates
+kept and 7.8x with them removed. A cheap check on whether that is PCR or
+coordinate collision: compare each library's duplicate rate on the host genome,
+where collisions are negligible. If host rates are similar and only the viral
+rates diverge, it is collision on a small saturated target, not amplification.

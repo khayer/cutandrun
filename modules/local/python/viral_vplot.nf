@@ -1,7 +1,7 @@
 /*
  * Module: VIRAL_VPLOT
  * Authors: Katharina E. Hayer, co-created with Claude
- * Version: 1.1.0  |  Date: 2026-12-21
+ * Version: 1.2.0  |  Date: 2026-12-21
  *
  * V-plots for a viral contig: fragment SIZE against fragment MIDPOINT, one
  * panel per sample. Output: 04_reporting/viral_vplot.
@@ -32,6 +32,14 @@
  * manufacture the very artifact it exists to detect. A stripe present in both
  * panels is structure; one that vanishes is amplification. Set
  * viral_vplot_both = false to write only the duplicates-kept panel.
+ *
+ * 1.2.0 PUTS EVERY PANEL ON ONE COLOUR SCALE by default. Until now each panel
+ * carried its own, so a stack of rows invited exactly the comparison it could
+ * not support: on the GFP-vs-33K run the 33K panels held about eight times the
+ * pairs of the GFP panels and topped out at log10 2.0 against 1.4, so 33K
+ * looked denser partly because it had more data. viral_vplot_match_depth adds
+ * random thinning to a common depth; it is off by default because it discards
+ * data, and within-panel structure needs none of it.
  */
 process VIRAL_VPLOT {
     tag "$contig"
@@ -58,6 +66,9 @@ process VIRAL_VPLOT {
 
     script:
     def args = task.ext.args ?: ''
+    def cmp  = (params.viral_vplot_shared_scale ? '--shared-scale ' : '') +
+               (params.viral_vplot_match_depth ?
+                   "--match-depth ${params.viral_vplot_match_depth} " : '')
     """
     set -euo pipefail
     export MPLCONFIGDIR=\$PWD/.mpl
@@ -81,7 +92,7 @@ process VIRAL_VPLOT {
         --pos-bin ${params.viral_vplot_pos_bin} \\
         --size-bin ${params.viral_vplot_size_bin} \\
         --out viral_vplot/${contig}.vplot \\
-        ${args}
+        ${cmp}${args}
 
     if [ "${params.viral_vplot_both}" = "true" ]; then
         python ${workflow.projectDir}/bin/viral_vplot.py \\
@@ -93,7 +104,7 @@ process VIRAL_VPLOT {
             --size-bin ${params.viral_vplot_size_bin} \\
             --drop-dups \\
             --out viral_vplot/${contig}.vplot.nodups \\
-            ${args}
+            ${cmp}${args}
     fi
 
     cat <<-END_VERSIONS > versions.yml

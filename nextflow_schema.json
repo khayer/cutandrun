@@ -569,6 +569,17 @@
                     "default": true,
                     "description": "Write both duplicates-kept and duplicates-removed viral V-plots."
                 },
+                "viral_vplot_shared_scale": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Use a common colour scale across all sample panels."
+                },
+                "viral_vplot_match_depth": {
+                    "type": "string",
+                    "default": "",
+                    "pattern": "^(auto|[0-9]+)?$",
+                    "description": "Randomly thin panels to a common pair count: an integer or 'auto' for the smallest panel; empty disables thinning."
+                },
                 "viral_vplot_max_size": {
                     "type": "integer",
                     "default": 600,
