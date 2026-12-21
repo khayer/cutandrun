@@ -1,7 +1,7 @@
 /*
  * Module: VIRUS_CONTIG_SUBSET
  * Authors: Katharina E. Hayer, co-created with Claude
- * Version: 1.0.0  |  Date: 2026-12-17
+ * Version: 1.1.0  |  Date: 2026-12-20
  *
  * Keeps one sample's proper pairs on ONE contig, for VIRUS_FIXED_LAMBDA.
  *
@@ -17,6 +17,23 @@
  * duplicates against one without - measured at 53% on one Ad5 library, which
  * inverts the comparison before any peak is called. MACS2 --keep-dup then
  * discards duplicates on both sides equally.
+ *
+ * 1.1.0 FRAGMENT-SIZE STRATIFICATION, through task.ext.args.
+ * Schwartz et al (EMBO J 2023, doi:10.15252/embj.2023114162) separate two
+ * different nucleoprotein species on one viral genome purely by insert
+ * length: 139 bp and below for pVII, 137 to 157 bp for nucleosomes. Set it
+ * per run in conf/modules.config, for example
+ *
+ *   withName: VIRUS_CONTIG_SUBSET {
+ *       ext.args   = "-e 'abs(tlen) >= 121 && abs(tlen) <= 270'"
+ *       ext.prefix = "frag121_270"
+ *   }
+ *
+ * Use abs(tlen), never tlen, so both mates of a pair are kept or dropped
+ * together. Filtering one mate leaves the other failing the -f 2 proper-pair
+ * requirement downstream, which silently halves the input to the caller.
+ * Always set ext.prefix too, or two fragment classes land on the same
+ * publishDir path and the second overwrites the first.
  */
 process VIRUS_CONTIG_SUBSET {
     tag "${meta.id} ${contig}"
@@ -40,6 +57,7 @@ process VIRUS_CONTIG_SUBSET {
 
     script:
     def mapq = min_mapq ? "-q ${min_mapq}" : ''
+    def args = task.ext.args ?: ''
     """
     set -euo pipefail
     mkdir -p subset
@@ -47,7 +65,7 @@ process VIRUS_CONTIG_SUBSET {
     # An absent contig is not an error: a run may carry contigs that this
     # sample has no reads on, and the caller reports the empty result.
     if samtools view -H ${bam} | grep -qw "SN:${contig}"; then
-        samtools view -b -f 2 -F 2304 ${mapq} ${bam} ${contig} > subset/${meta.id}.bam
+        samtools view -b -f 2 -F 2304 ${mapq} ${args} ${bam} ${contig} > subset/${meta.id}.bam
     else
         samtools view -H ${bam} | samtools view -b -o subset/${meta.id}.bam -
     fi

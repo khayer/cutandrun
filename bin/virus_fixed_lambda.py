@@ -2,8 +2,18 @@
 # =============================================================================
 # virus_fixed_lambda.py
 # Authors: Katharina E. Hayer, co-created with Claude
-# Version: 1.0.0
-# Date:    2026-12-17
+# Version: 1.1.0
+# Date:    2026-12-20
+#
+# 1.1.0  --frag-min / --frag-max. Schwartz et al (EMBO J 2023,
+#        doi:10.15252/embj.2023114162) separate two different nucleoprotein
+#        species on ONE viral genome purely by insert length - 139 bp and
+#        below for pVII, 137 to 157 bp for nucleosomes. This pipeline measured
+#        fragment classes thoroughly (fragsize_classes.py) and then ran every
+#        viral analysis on the unfiltered BAM, so the measurement and the
+#        calling never met. With these flags the whole real/null/swapped trio
+#        can be run once per fragment class, and the class is recorded in the
+#        output so two runs cannot be confused.
 #
 # Peak calling on ONE viral contig with the genome size set to that contig,
 # WITH the two comparisons that have to be run beside it:
@@ -56,7 +66,7 @@ import shutil
 import subprocess
 import sys
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 MIN_FONT = 12
 PURPLE = "#7A3E9D"
 GREEN = "#2E8B57"
@@ -135,6 +145,48 @@ def read_sample_table(path, samples):
     for s in samples:
         if s not in group:
             group[s] = re.sub(r"_R\d+(?:_T\d+)?$", "", s)
+
+    # check_samplesheet.py appends the replicate to the control column, so a
+    # target group with three replicates carries THREE control_group values -
+    # GFP_Ad5_1, _2, _3 - and none of them is a group name. Matching those
+    # against group names directly finds nothing, every group then looks like
+    # it has no control, and the run reports "No target group had a control
+    # group on this contig" from a samplesheet that named one for each. That
+    # is exactly what 1.0.0 did on jack_GFPvs33K_293_FLAG.
+    #
+    # viral_window_db.R resolves the same three shapes (named group,
+    # <group>_<replicate>, and a sample name). Keep the two in step: if the
+    # rule changes in one, change it in the other.
+    known_groups = set(group.values())
+
+    def to_group(v):
+        if not v:
+            return None
+        if v in known_groups:
+            return v
+        stripped = re.sub(r"_\d+$", "", v)          # <group>_<replicate>
+        if stripped in known_groups:
+            return stripped
+        if v in group:                              # a sample name
+            return group[v]
+        return None
+
+    resolved = {}
+    for g, c in ctrl_of_group.items():
+        r = to_group(c)
+        if r is None:
+            sys.stderr.write("control group %r for %r does not resolve to any "
+                             "group; %s will not be called\n" % (c, g, g))
+            continue
+        if r == g:
+            sys.stderr.write("control group %r for %r resolves to the group "
+                             "itself; %s will not be called\n" % (c, g, g))
+            continue
+        if r != c:
+            sys.stderr.write("control for %s: %r -> group %r\n" % (g, c, r))
+        resolved[g] = r
+    ctrl_of_group = resolved
+
     return group, ctrl_of_group, controls
 
 
@@ -163,11 +215,19 @@ def contig_length(bam, contig, samtools):
 
 
 def subset(bam, contig, out_bam, a, samtools):
-    """Keep proper pairs on one contig. No realignment: these reads already won
-    competitive assignment against the whole combined reference."""
+    """Keep proper pairs on one contig, optionally within a fragment-size band.
+    No realignment: these reads already won competitive assignment against the
+    whole combined reference."""
     cmd = [samtools, "view", "-b", "-f", "2", "-F", "2304"]
     if a.min_mapq:
         cmd += ["-q", str(a.min_mapq)]
+    if a.frag_min or a.frag_max:
+        # abs(tlen) so both mates of a pair are kept or dropped together;
+        # dropping one mate would break the -f 2 proper-pair requirement
+        # downstream and silently halve the input to MACS2.
+        lo = a.frag_min or 0
+        hi = a.frag_max or 10 ** 9
+        cmd += ["-e", "abs(tlen) >= %d && abs(tlen) <= %d" % (lo, hi)]
     cmd += [bam, contig]
     with open(out_bam, "wb") as fh:
         p = subprocess.run(cmd, stdout=fh, stderr=subprocess.PIPE, universal_newlines=True)
@@ -299,6 +359,12 @@ def main():
     ap.add_argument("--qvalue", default="0.01")
     ap.add_argument("--keep-dup", default="1")
     ap.add_argument("--min-mapq", type=int, default=0)
+    ap.add_argument("--frag-min", type=int, default=0,
+                    help="keep only pairs with abs(tlen) >= this, before any "
+                         "calling. 0 disables. Use with --frag-max to run the "
+                         "whole trio on one fragment class.")
+    ap.add_argument("--frag-max", type=int, default=0,
+                    help="keep only pairs with abs(tlen) <= this. 0 disables.")
     ap.add_argument("--min-fragments", type=int, default=200,
                     help="a sample with fewer proper read pairs on the contig is left out")
     ap.add_argument("--format", default="BAMPE")
