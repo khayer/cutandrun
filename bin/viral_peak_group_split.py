@@ -2,7 +2,7 @@
 # =============================================================================
 # viral_peak_group_split.py
 # Authors: Katharina E. Hayer, co-created with Claude (Opus 5)
-# Version: 1.1.0
+# Version: 1.2.0
 # Date:    2026-12-20
 #
 # Breaks the virus_fixed_lambda negative controls out PER TARGET GROUP.
@@ -26,6 +26,21 @@
 #
 # Widths were checked and are NOT the explanation: negatives median 468 bp,
 # reproducible median 480 bp.
+#
+# 1.2.0 ADDS A PERMUTATION NULL, because the binomial baseline in 1.0.0/1.1.0
+# is only valid for the "any overlap" column. For 50% RECIPROCAL overlap the
+# chance rate is not the occupancy: two intervals of similar width W need their
+# starts within about W of each other, so the effective landing zone is set by
+# the widths as well as by the occupancy, and no closed form covers it. The
+# first run on real data made that gap obvious - 33K scored 12 of 18 on any
+# overlap (p = 0.005, clearly above chance) and 2 of 18 on 50% reciprocal, with
+# nothing to compare the 2 against. The two columns can point in OPPOSITE
+# directions, and without a baseline on both, only one of them can be read.
+#
+# The null shuffles the target peaks, preserving their widths and keeping them
+# non-overlapping among themselves, and recomputes BOTH columns. The binomial
+# column is kept beside it as a cross-check; where they disagree, the
+# permutation is the one to believe.
 #
 # Usage:
 #   viral_peak_group_split.py --contig-length 35938 \
@@ -56,6 +71,7 @@ import argparse
 import glob
 import math
 import os
+import random
 import sys
 
 
@@ -118,6 +134,52 @@ def overlaps(a, b, reciprocal=0.0):
     return n
 
 
+def shuffle_peaks(iv, contig_len, rng, tries=200):
+    """Random placement preserving widths, non-overlapping among themselves.
+    Self-overlap in a null manufactures apparent clustering - the same defect
+    that had to be fixed in peak_size_distance.py 1.3.0."""
+    widths = sorted((e - s for _, s, e in iv), reverse=True)
+    chrom = iv[0][0] if iv else "chr"
+    placed = []
+    for w in widths:
+        for _ in range(tries):
+            s = rng.randrange(0, max(1, contig_len - w))
+            e = s + w
+            if all(e <= ps or s >= pe for ps, pe in placed):
+                placed.append((s, e))
+                break
+        else:
+            return None            # could not place: occupancy too high
+    return [(chrom, s, e) for s, e in placed]
+
+
+def permutation_null(tgt, neg, contig_len, reciprocal, iters, rng):
+    """Mean and empirical p for BOTH overlap columns, under random placement."""
+    if not tgt or not neg:
+        return None
+    k_any = overlaps(tgt, neg, 0.0)
+    k_rec = overlaps(tgt, neg, reciprocal)
+    na, nr, fails = [], [], 0
+    for _ in range(iters):
+        sh = shuffle_peaks(tgt, contig_len, rng)
+        if sh is None:
+            fails += 1
+            continue
+        na.append(overlaps(sh, neg, 0.0))
+        nr.append(overlaps(sh, neg, reciprocal))
+    if not na:
+        return None
+    na, nr = sorted(na), sorted(nr)
+    n = len(na)
+    return dict(
+        n_iter=n, fails=fails,
+        exp_any=sum(na) / float(n), exp_rec=sum(nr) / float(n),
+        p_any_hi=(1.0 + sum(1 for x in na if x >= k_any)) / (1.0 + n),
+        p_any_lo=(1.0 + sum(1 for x in na if x <= k_any)) / (1.0 + n),
+        p_rec_hi=(1.0 + sum(1 for x in nr if x >= k_rec)) / (1.0 + n),
+        p_rec_lo=(1.0 + sum(1 for x in nr if x <= k_rec)) / (1.0 + n))
+
+
 def binom_tail(k, n, p):
     """P(X >= k) for X ~ Binomial(n, p), exact."""
     if n == 0:
@@ -151,6 +213,9 @@ def main():
                     metavar="GROUP=LABEL[,LABEL]")
     ap.add_argument("--contig-length", type=int, default=0)
     ap.add_argument("--reciprocal", type=float, default=0.5)
+    ap.add_argument("--iterations", type=int, default=2000,
+                    help="permutation iterations for the chance baseline")
+    ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--out", default="group_split")
     a = ap.parse_args()
 
@@ -199,6 +264,7 @@ def main():
             if lab not in neg:
                 die("--pair names negative %r, which has no --neg" % lab)
 
+    rng = random.Random(a.seed)
     rows = []
     print("\ncontig length %d bp   reciprocal threshold %.2f\n"
           % (a.contig_length, a.reciprocal))
@@ -232,22 +298,51 @@ def main():
             pooled = (" (union of %d files)" % len(src)) if len(src) > 1 else ""
             print("  negative set %-14s %4d peaks, %5.1f%% of the contig%s"
                   % (lab, len(nv), 100 * occ, pooled))
-            print("    overlap any        : %3d of %-3d   expected by chance "
-                  "%.1f   binomial P(>=k) = %.3g"
-                  % (k_any, len(tgt), exp, p_any))
+            perm = permutation_null(tgt, nv, a.contig_length, a.reciprocal,
+                                    a.iterations, rng)
+            print("    overlap any        : %3d of %-3d   binomial expects "
+                  "%.1f (P>=k %.3g)" % (k_any, len(tgt), exp, p_any))
+            if perm:
+                print("                         permutation expects %.1f  "
+                      "P(>=k) = %.3g   P(<=k) = %.3g"
+                      % (perm["exp_any"], perm["p_any_hi"], perm["p_any_lo"]))
             print("    overlap %.0f%% recipr. : %3d of %-3d"
                   % (100 * a.reciprocal, k_rec, len(tgt)))
+            if perm:
+                print("                         permutation expects %.1f  "
+                      "P(>=k) = %.3g   P(<=k) = %.3g"
+                      % (perm["exp_rec"], perm["p_rec_hi"], perm["p_rec_lo"]))
+                if perm["fails"]:
+                    print("                         WARNING: %d of %d shuffles "
+                          "could not place the peaks; occupancy is near "
+                          "saturation and this null is optimistic"
+                          % (perm["fails"], a.iterations))
+                if perm["p_rec_lo"] < 0.05 and k_rec < perm["exp_rec"]:
+                    print("    -> NOTE: reciprocal overlap is BELOW chance. The "
+                          "peaks touch the")
+                    print("       negative set but are not the SAME peaks. That "
+                          "argues against")
+                    print("       'the same regions whatever is compared', "
+                          "whatever the any-overlap")
+                    print("       column says. Report both columns or neither.")
             print("    -> %s" % verdict)
-            rows.append((g, len(tgt), lab, len(nv), occ, k_any, k_rec,
-                         exp, p_any))
+            rows.append((g, len(tgt), lab, len(nv), occ, k_any, k_rec, exp,
+                         p_any,
+                         perm["exp_any"] if perm else float("nan"),
+                         perm["p_any_hi"] if perm else float("nan"),
+                         perm["exp_rec"] if perm else float("nan"),
+                         perm["p_rec_hi"] if perm else float("nan"),
+                         perm["p_rec_lo"] if perm else float("nan")))
         print()
 
     with open(a.out + ".tsv", "w") as fh:
         fh.write("group\tn_reproducible\tnegative_set\tn_negative"
                  "\tnegative_occupancy\toverlap_any\toverlap_reciprocal"
-                 "\texpected_by_chance\tbinomial_p\n")
+                 "\tbinom_expected\tbinom_p\tperm_expected_any\tperm_p_any_hi"
+                 "\tperm_expected_recip\tperm_p_recip_hi\tperm_p_recip_lo\n")
         for r in rows:
-            fh.write("%s\t%d\t%s\t%d\t%.4f\t%d\t%d\t%.2f\t%.4g\n" % r)
+            fh.write("%s\t%d\t%s\t%d\t%.4f\t%d\t%d\t%.2f\t%.4g"
+                     "\t%.2f\t%.4g\t%.2f\t%.4g\t%.4g\n" % r)
     print("Wrote %s.tsv" % a.out)
     print("\nREAD THIS AS: an overlap count on its own says nothing here. "
           "Compare\nit with the expected column. A negative set covering more "
